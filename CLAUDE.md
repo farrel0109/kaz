@@ -70,7 +70,7 @@ LLM yang memilih urutan tool. Jangan menulis urutannya secara tetap di kode.
 
 ## Struktur folder
 
-`backend` sudah membaca invoice, PO, dan kas dari database. `frontend` masih berisi templat kosong.
+`backend` berisi mesin kas dan agen yang berjalan di latar belakang. `frontend` berisi satu halaman utama. Persetujuan dan eksekusi belum dibuat.
 
 ```text
 backend/KaZ.Api      API, agen, mesin kas, eksekutor

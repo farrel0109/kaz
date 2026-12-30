@@ -118,7 +118,7 @@ public sealed class AgentRunner(ILlmClient llm)
         }
 
         return new AgentOutcome(AgentRunStatus.LimitReached, null,
-            $"Agen berhenti setelah {MaxToolCalls} pemanggilan tool tanpa rencana yang lolos.", CanRetry: true);
+            $"Agen sudah mencoba {MaxToolCalls} langkah, tetapi belum menemukan rencana yang lolos. Silakan coba lagi.", CanRetry: true);
     }
 
     private static string Instruction(AgentContext context, AgentRunTrigger trigger, AgentTools tools)

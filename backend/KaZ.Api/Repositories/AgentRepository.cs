@@ -71,10 +71,10 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
     public Task<AgentRun?> GetRunningRunAsync(Guid runId, CancellationToken cancellationToken) =>
         db.AgentRuns.FirstOrDefaultAsync(r => r.Id == runId && r.Status == AgentRunStatus.Running, cancellationToken);
 
-    /// <summary>Run yang sedang menyusun rencana. Usulan aturan dijawab langsung, jadi tidak termasuk.</summary>
-    public Task<Guid?> FindActiveRunIdAsync(CancellationToken cancellationToken) =>
-        db.AgentRuns.Where(r => r.Status == AgentRunStatus.Running && r.Trigger != AgentRunTrigger.RuleProposal)
-            .Select(r => (Guid?)r.Id).FirstOrDefaultAsync(cancellationToken);
+    /// <summary>Run terakhir yang menyusun rencana. Usulan aturan dijawab langsung, jadi tidak termasuk.</summary>
+    public Task<AgentRun?> FindLatestPlanRunAsync(CancellationToken cancellationToken) =>
+        db.AgentRuns.AsNoTracking().Where(r => r.Trigger != AgentRunTrigger.RuleProposal)
+            .OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(cancellationToken);
 
     public Task<string> GetBusinessNameAsync(CancellationToken cancellationToken) =>
         db.Businesses.Select(b => b.Name).SingleAsync(cancellationToken);

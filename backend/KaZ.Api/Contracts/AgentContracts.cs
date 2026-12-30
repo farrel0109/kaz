@@ -33,10 +33,12 @@ public record AgentRunResponse(
 
 public record GoalResponse(string Description, DateOnly TargetDate, decimal MinimumCash);
 
-/// <summary>Isi halaman utama. Plans diurutkan dari versi terbaru. ActiveRunId diisi jika agen masih berjalan.</summary>
+/// <summary>Isi halaman utama. Plans diurutkan dari versi terbaru. LatestRun dipakai untuk menampilkan log setelah halaman dibuka ulang.</summary>
 public record DashboardResponse(
     string BusinessName, GoalResponse Goal, DateOnly Today, decimal CurrentCash, CashSummaryResponse WithoutAction,
-    IReadOnlyList<PlanResponse> Plans, Guid? ActiveRunId);
+    IReadOnlyList<PlanResponse> Plans, AgentRunRefResponse? LatestRun);
+
+public record AgentRunRefResponse(Guid Id, AgentRunStatus Status);
 
 public record RejectActionRequest([Required, StringLength(500)] string Reason);
 

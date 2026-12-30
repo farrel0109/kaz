@@ -1,64 +1,21 @@
+/* Gaya nota grosir: kertas putih, garis dan huruf tinta biru, tembusan kuning untuk log agen.
+   Merah hanya untuk kekurangan kas dan penolakan. */
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
-
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
-
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
+  --paper: #ffffff;
+  --ink: #1b2878;
+  --ink-line: #a9b2dc;
+  --yellow: #ffd23d;
+  --copy: #fff6d2;
+  --red: #c8102e;
+  --display: Bahnschrift, 'Avenir Next Condensed', 'Roboto Condensed', 'Arial Narrow', sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  font: 1rem/1.5 'Segoe UI', Roboto, system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
-}
-
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
@@ -67,45 +24,530 @@ body {
 }
 
 h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
+h2,
+h3,
+h4,
+p,
+dl,
+dd,
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+h1,
+h2,
+h3,
+h4,
+.brand,
+.amount,
+.big-number,
+.sums dd,
+.result-side dd {
+  font-family: var(--display);
+  font-stretch: 85%;
+  line-height: 1.15;
 }
 
 h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
+  font-size: clamp(1.6rem, 5vw, 2.1rem);
+  text-wrap: balance;
 }
+
 h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
+  font-size: 1.25rem;
+}
+
+h3 {
+  font-size: 1.2rem;
+}
+
+h4 {
+  font-size: 1.1rem;
+}
+
+.amount,
+.big-number,
+dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.small {
+  font-size: 0.875rem;
+}
+
+.is-short {
+  color: var(--red);
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* Tombol kalender di dalam isian tanggal tidak dianggap :focus-visible oleh browser. */
+.slip input:focus-within {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+[tabindex='-1']:focus-visible {
+  outline-offset: 6px;
+}
+
+/* Tombol */
+.button {
+  min-height: 2.75rem;
+  padding: 0.5rem 1.1rem;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.button-main {
+  background: var(--yellow);
+}
+
+.button-reject {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.button-plain {
+  padding-inline: 0.25rem;
+  border-color: transparent;
+  background: none;
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.button:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.button:disabled {
+  border-style: dashed;
+  background: var(--paper);
+  color: #5a639c;
+  cursor: not-allowed;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+/* Kerangka halaman */
+.brand {
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 0.75rem 1rem;
+}
+
+.top .button {
+  margin-left: auto;
+}
+
+.desk {
+  display: grid;
+  row-gap: 1.5rem;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 0 1rem 3rem;
+}
+
+.sheet {
+  min-width: 0;
+  border: 5px double var(--ink);
+  padding: 1.25rem 1rem;
+}
+
+.copy {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1.25rem 1rem;
+  border-top: 5px double var(--ink);
+  background: var(--copy);
+}
+
+.page-state {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 4rem 1rem;
+}
+
+/* Kepala nota dan hasil */
+.sheet-head {
+  display: grid;
+  gap: 0.75rem;
+  padding-bottom: 1rem;
+  border-bottom: 2px solid var(--ink);
+}
+
+.sheet-head dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+}
+
+.sheet-head dl div {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.sheet-head dd {
+  font-weight: 600;
+}
+
+.result {
+  display: grid;
+  gap: 1rem;
+  padding-block: 1.25rem;
+}
+
+.result-main {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.big-number {
+  padding: 0.1em 0.2em;
+  background: var(--yellow);
+  font-size: clamp(2.5rem, 11.5vw, 5.25rem);
+  font-weight: 700;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.big-number.is-short {
+  padding-inline: 0;
+  background: none;
+}
+
+.status-text {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.result-side {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.result-side dd {
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.warnings {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.75rem;
+  border: 2px solid var(--ink);
+}
+
+.warnings .is-short {
+  font-weight: 600;
+}
+
+/* Daftar aksi, dibaca seperti baris nota yang dijumlahkan */
+.ledger-line,
+.sums div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
+  padding-block: 0.6rem;
+  border-bottom: 1px solid var(--ink-line);
+}
+
+.ledger-line {
+  margin-top: 0.75rem;
+}
+
+.amount {
+  margin-left: auto;
+  font-size: 1.25rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ledger-total,
+.sums .sums-total {
+  margin-top: 0;
+  border-top: 5px double var(--ink);
+  border-bottom: 0;
+  font-weight: 700;
+}
+
+.action {
+  position: relative;
+  display: grid;
+  gap: 0.6rem;
+  padding-block: 1rem;
+  border-bottom: 1px solid var(--ink-line);
+}
+
+.action:last-child {
+  border-bottom: 0;
+}
+
+.action-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.9rem;
+}
+
+.tag {
+  padding: 0 0.5rem;
+  border: 1px solid var(--ink);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.tag-optional {
+  background: var(--yellow);
+}
+
+.reason {
+  max-width: 65ch;
+}
+
+.is-rejected .action-head {
+  color: var(--red);
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+
+.stamp {
+  justify-self: start;
+  padding: 0.1rem 0.75rem;
+  border: 3px solid var(--red);
+  color: var(--red);
+  font: 700 1.25rem/1.3 var(--display);
+  transform: rotate(-3deg);
+}
+
+.slip {
+  display: grid;
+  gap: 0.6rem;
+  padding: 1rem;
+  border: 2px dashed var(--ink);
+}
+
+.slip label {
+  font-weight: 600;
+}
+
+.slip textarea,
+.slip input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.65rem;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+.slip input {
+  max-width: 14rem;
+}
+
+.slip ::placeholder {
+  color: #5a639c;
+  opacity: 1;
+}
+
+.notice {
+  padding: 0.75rem;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  overflow-wrap: anywhere;
+}
+
+/* Log agen di lembar tembusan */
+.steps {
+  display: grid;
+  gap: 0.6rem;
+  padding-left: 1.6rem;
+}
+
+.steps li {
+  padding-left: 0.25rem;
+  animation: write 0.35s ease-out;
+}
+
+.steps li::marker {
+  font-weight: 700;
+}
+
+.working::after {
+  content: '…';
+  animation: blink 1.2s steps(2) infinite;
+}
+
+@keyframes write {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
   }
 }
-p {
-  margin: 0;
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
 }
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
+/* Halaman awal */
+.start {
+  display: grid;
+  gap: 2rem;
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
 }
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+.start-intro {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 1rem;
+}
+
+.start-intro h1 {
+  font-size: clamp(2rem, 8vw, 3.25rem);
+}
+
+.start-intro p {
+  max-width: 50ch;
+}
+
+.start .button-main {
+  min-height: 3.25rem;
+  padding-inline: 1.75rem;
+  font-size: 1.125rem;
+}
+
+.example h2 {
+  padding-bottom: 0.75rem;
+  border-bottom: 2px solid var(--ink);
+}
+
+.sums dd {
+  font-size: 1.25rem;
+  white-space: nowrap;
+}
+
+.sums .sums-total {
+  align-items: center;
+}
+
+.sums-total dd {
+  font-size: 2.25rem;
+}
+
+@media (min-width: 60rem) {
+  .desk {
+    grid-template-columns: minmax(0, 1fr) 21rem;
+    grid-template-rows: auto 1fr;
+    gap: 0 1.5rem;
+    align-items: start;
+  }
+
+  /* Hasil dan aksi menjadi satu nota yang bersambung. */
+  .sheet-actions {
+    margin-top: -5px;
+  }
+
+  .sheet {
+    padding: 1.75rem 2rem;
+  }
+
+  .copy {
+    grid-area: 1 / 2 / span 2;
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+  }
+
+  .sheet-head {
+    grid-template-columns: 1fr auto;
+    align-items: end;
+  }
+
+  .sheet-head dl {
+    display: grid;
+    justify-items: end;
+  }
+
+  .result {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 2rem;
+  }
+
+  .warnings {
+    grid-column: 1 / -1;
+  }
+
+  .start {
+    grid-template-columns: 1.1fr 1fr;
+    align-items: center;
+    min-height: 100vh;
+    gap: 4rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+  }
 }

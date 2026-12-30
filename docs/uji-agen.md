@@ -600,3 +600,18 @@ Target tidak bisa tercapai. Kas terbaik yang mungkin pada 25 Jan 2027 adalah -Rp
 ```
 
 </details>
+
+# Uji lewat halaman utama: 2 kali
+
+Dijalankan 30 Desember 2026 dengan Gemini asli, setelah LLM hanya menulis alasan per aksi. Seluruh alur dijalankan dari halaman hanya dengan keyboard: coba demo, susun rencana, tolak Toko Y, simpan aturan, lihat versi 2. Sembilan percobaan otomatis **belum diulang** setelah perubahan ini.
+
+| Percobaan | Rencana 1 | Usulan aturan | Rencana 2 | Hasil |
+|---|---|---|---|---|
+| 1 | Tagih Toko X dan Toko Y, tunda PO Supplier B: Rp6.000.000, 21,1 detik | Jangan tagih Toko Y sampai 31 Jan 2027, 1,5 detik | Tagih Toko X, tunda PO Supplier A dan Supplier B: Rp13.000.000, 12,9 detik | Berhasil |
+| 2 | Tagih Toko X dan Toko Y, tunda PO Supplier B: Rp6.000.000, 12,8 detik | Jangan tagih Toko Y sampai 31 Jan 2027, 1,2 detik | Tagih Toko X, bayar separuh PO Supplier A: Rp1.000.000, 12,7 detik | Berhasil |
+
+**Kelemahan yang terlihat:**
+
+- Di percobaan 1, alasan LLM menyebut Toko X punya "riwayat pembayaran yang baik", padahal rata-rata telat 3 hari. Backend tidak memeriksa kebenaran alasan seperti ini.
+- Di percobaan 1, agen menunda PO barang terlaris yang stoknya tinggal 5 hari, padahal menagih Toko X dan menunda PO Supplier B sudah cukup.
+- Di percobaan 2, alasan LLM memuat angka dalam kata, yaitu "tiga hari" dan "sepuluh hari". Angkanya benar, tetapi pemeriksaan hanya menolak angka dalam digit dan kata seperti "juta".

@@ -1,0 +1,165 @@
+import { type FormEvent, useId, useState } from 'react'
+import { type Client, messageOf, type PlanAction, type RuleProposal } from './api'
+import { actionDate, actionTitle, certaintyText, ruleText, shortDate, signedRupiah } from './format'
+
+interface Props {
+  client: Client
+  action: PlanAction
+  today: string
+  isLocked: boolean
+  onRejected: () => void
+  onRunStarted: (runId: string) => void
+}
+
+export function ActionCard({ client, action, today, isLocked, onRejected, onRunStarted }: Props) {
+  const id = useId()
+  const [isAsking, setIsAsking] = useState(false)
+  const [isSending, setIsSending] = useState(false)
+  const [proposal, setProposal] = useState<RuleProposal | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const isRejected = action.status === 'REJECTED'
+
+  async function send(work: () => Promise<void>) {
+    setIsSending(true)
+    setError(null)
+    try {
+      await work()
+    } catch (reason) {
+      setError(messageOf(reason))
+    } finally {
+      setIsSending(false)
+    }
+  }
+
+  function reject(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const reason = String(new FormData(event.currentTarget).get('reason')).trim()
+    if (!reason) return setError('Tulis alasannya dulu, supaya agen tahu apa yang harus dihindari.')
+    void send(async () => {
+      try {
+        setProposal(await client.reject(action.id, reason))
+        setIsAsking(false)
+      } finally {
+        // Penolakan bisa sudah tersimpan walaupun jawabannya gagal sampai.
+        onRejected()
+      }
+    })
+  }
+
+  function confirmRule(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!proposal) return
+    const validUntil = String(new FormData(event.currentTarget).get('validUntil'))
+    void send(async () => {
+      const { runId } = await client.confirmRule(action.id, {
+        ruleType: proposal.ruleType,
+        reason: proposal.reason,
+        validUntil,
+      })
+      setProposal(null)
+      onRunStarted(runId)
+    })
+  }
+
+  const skipRule = () =>
+    void send(async () => {
+      const { runId } = await client.startRun()
+      setProposal(null)
+      onRunStarted(runId)
+    })
+
+  return (
+    <li className={isRejected ? 'action is-rejected' : 'action'}>
+      <div className="action-head">
+        <h3 id={`${id}-title`}>{actionTitle(action)}</h3>
+        <p className="amount">{signedRupiah(action.cashImpact)}</p>
+      </div>
+
+      <ul className="facts">
+        <li className="tag">{certaintyText[action.certainty]}</li>
+        {action.isOptional && <li className="tag tag-optional">Opsional</li>}
+        <li>{actionDate(action)}</li>
+        {action.stockDaysLeft !== null && (
+          <li>
+            Sisa stok {action.stockDaysLeft} hari{action.isBestSeller && ', barang terlaris'}
+          </li>
+        )}
+      </ul>
+      {action.reason && <p className="reason">{action.reason}</p>}
+
+      {isRejected && <p className="stamp">Ditolak</p>}
+
+      {!isRejected && !isAsking && (
+        <div className="buttons">
+          <button
+            type="button"
+            className="button button-reject"
+            aria-describedby={`${id}-title`}
+            disabled={isLocked}
+            onClick={() => setIsAsking(true)}
+          >
+            Tolak
+          </button>
+          <button type="button" className="button" aria-describedby={`${id}-title ${id}-later`} disabled>
+            Setuju
+          </button>
+          <span className="small" id={`${id}-later`}>
+            Tersedia di tahap berikutnya
+          </span>
+        </div>
+      )}
+
+      {!isRejected && isAsking && (
+        <form className="slip" onSubmit={reject}>
+          <label htmlFor={`${id}-reason`}>Kenapa aksi ini ditolak?</label>
+          <textarea
+            id={`${id}-reason`}
+            name="reason"
+            rows={2}
+            maxLength={500}
+            placeholder="Misalnya: pelanggan lama, jangan ditagih dulu"
+            readOnly={isSending}
+            autoFocus
+          />
+          <div className="buttons">
+            <button type="submit" className="button button-reject" disabled={isSending || isLocked}>
+              {isSending ? 'Menyimpan penolakan…' : 'Tolak aksi ini'}
+            </button>
+            <button type="button" className="button button-plain" disabled={isSending} onClick={() => setIsAsking(false)}>
+              Batal
+            </button>
+          </div>
+        </form>
+      )}
+
+      {proposal && (
+        <form className="slip" onSubmit={confirmRule} aria-labelledby={`${id}-rule`}>
+          <h4 id={`${id}-rule`} tabIndex={-1} ref={focusOnMount}>
+            Usulan aturan: {ruleText(proposal.ruleType, action.targetName)} sampai {shortDate(proposal.validUntil, true)}
+          </h4>
+          <p>
+            Alasan Anda: {proposal.reason}
+            {!proposal.fromLlm && ' (Layanan AI tidak menjawab, jadi ini usulan bawaan.)'}
+          </p>
+          <label htmlFor={`${id}-until`}>Berlaku sampai</label>
+          <input id={`${id}-until`} name="validUntil" type="date" min={today} defaultValue={proposal.validUntil} required />
+          <div className="buttons">
+            <button type="submit" className="button button-main" disabled={isSending || isLocked}>
+              Simpan aturan dan susun rencana baru
+            </button>
+            <button type="button" className="button button-plain" disabled={isSending || isLocked} onClick={skipRule}>
+              Susun rencana baru tanpa aturan
+            </button>
+          </div>
+        </form>
+      )}
+
+      <p className="notice" role="alert" hidden={!error}>
+        {error}
+      </p>
+    </li>
+  )
+}
+
+/** Formulir penolakan hilang setelah dikirim, jadi fokus keyboard dipindahkan ke usulannya. */
+const focusOnMount = (element: HTMLElement | null) => element?.focus()

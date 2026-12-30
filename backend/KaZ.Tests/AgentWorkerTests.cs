@@ -1,3 +1,4 @@
+using KaZ.Api.Contracts;
 using KaZ.Api.Data;
 using KaZ.Api.Models;
 using KaZ.Api.Repositories;
@@ -126,8 +127,8 @@ public class AgentWorkerTests
 
         Assert.Equal(AgentRunStatus.Running, seen.Status);
         Assert.Equal("Memeriksa piutang. 2 tagihan belum dibayar.", Assert.Single(seen.Steps).Summary);
-        Assert.Equal((run, 20_000_000m, -12_000_000m),
-            (dashboard!.ActiveRunId, dashboard.CurrentCash, dashboard.WithoutAction.AtTarget));
+        Assert.Equal((new AgentRunRefResponse(run, AgentRunStatus.Running), 20_000_000m, -12_000_000m),
+            (dashboard!.LatestRun, dashboard.CurrentCash, dashboard.WithoutAction.AtTarget));
 
         // Aplikasi berhenti di tengah jalan: run ditandai gagal dan bisa dicoba lagi.
         await stop.CancelAsync();

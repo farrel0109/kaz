@@ -1,0 +1,122 @@
+export type ActionType = 'COLLECT_INVOICE' | 'POSTPONE_PO' | 'PARTIAL_PAY_PO'
+export type RuleType = 'NO_COLLECT' | 'NO_POSTPONE' | 'NO_PARTIAL_PAY'
+export type RunStatus = 'Running' | 'Completed' | 'Infeasible' | 'LimitReached' | 'Failed'
+
+export interface CashSummary {
+  atTarget: number
+  status: 'Enough' | 'BelowMinimum' | 'Short'
+  statusText: string
+  lowestAfterTarget: number
+  lowestAfterTargetDate: string
+  isLowestAfterTargetBelowMinimum: boolean
+  warnings: string[]
+}
+
+export interface PlanAction {
+  id: string
+  type: ActionType
+  targetName: string
+  date: string
+  cashImpact: number
+  certainty: 'Certain' | 'Promised' | 'Uncertain'
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXECUTED' | 'FAILED'
+  reason: string
+  isOptional: boolean
+  stockDaysLeft: number | null
+  isBestSeller: boolean
+}
+
+export interface Plan {
+  id: string
+  version: number
+  status: 'Proposed' | 'Rejected' | 'Infeasible' | 'Superseded'
+  projectedCash: number
+  explanation: string
+  cash: CashSummary | null
+  actions: PlanAction[]
+}
+
+export interface Dashboard {
+  businessName: string
+  goal: { description: string; targetDate: string; minimumCash: number }
+  today: string
+  currentCash: number
+  withoutAction: CashSummary
+  plans: Plan[]
+  latestRun: { id: string; status: RunStatus } | null
+}
+
+export interface AgentRun {
+  id: string
+  status: RunStatus
+  message: string | null
+  canRetry: boolean
+  steps: { stepNo: number; summary: string }[]
+}
+
+export interface RuleProposal {
+  ruleType: RuleType
+  validUntil: string
+  reason: string
+  fromLlm: boolean
+}
+
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+
+async function request<T>(path: string, token?: string, init: RequestInit = {}): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`/api/${path}`, {
+      ...init,
+      headers: {
+        ...(token && { Authorization: `Bearer ${token}` }),
+        ...(init.body != null && { 'Content-Type': 'application/json' }),
+      },
+    })
+  } catch (error) {
+    if (init.signal?.aborted) throw error
+    throw new ApiError('Server tidak bisa dihubungi. Periksa koneksi internet, lalu coba lagi.', 0)
+  }
+  if (response.ok) return response.json() as Promise<T>
+
+  const problem = (await response.json().catch(() => null)) as { detail?: string } | null
+  throw new ApiError(problem?.detail ?? `Server gagal menjawab (kode ${response.status}). Coba lagi.`, response.status)
+}
+
+const post = <T>(path: string, token?: string, body?: unknown) =>
+  request<T>(path, token, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
+
+export const createDemoSession = () => post<{ accessToken: string }>('demo-session').then((s) => s.accessToken)
+
+/** Semua panggilan untuk satu sesi. Token yang ditolak server dilaporkan lewat onExpired. */
+export function createClient(token: string, onExpired: () => void) {
+  const guard = async <T>(call: Promise<T>): Promise<T> => {
+    try {
+      return await call
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) onExpired()
+      throw error
+    }
+  }
+  return {
+    getDashboard: (signal?: AbortSignal) => guard(request<Dashboard>('dashboard', token, { signal })),
+    startRun: () => guard(post<{ runId: string }>('agent-runs', token)),
+    getRun: (id: string, signal: AbortSignal) => guard(request<AgentRun>(`agent-runs/${id}`, token, { signal })),
+    reject: (actionId: string, reason: string) =>
+      guard(post<RuleProposal>(`plan-actions/${actionId}/reject`, token, { reason })),
+    confirmRule: (actionId: string, rule: Omit<RuleProposal, 'fromLlm'>) =>
+      guard(post<{ runId: string }>(`plan-actions/${actionId}/confirm-rule`, token, rule)),
+  }
+}
+
+export type Client = ReturnType<typeof createClient>
+
+export const messageOf = (error: unknown) =>
+  error instanceof ApiError ? error.message : 'Terjadi kesalahan di halaman ini. Muat ulang, lalu coba lagi.'
