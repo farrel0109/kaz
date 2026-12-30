@@ -252,7 +252,7 @@ public class AgentService(AgentRepository repository, AgentRunner runner, RulePr
                     r.Action.Id, r.Action.ActionType, r.Action.TargetId, TargetName(r.Action, context), r.Payload.Date,
                     r.Action.CashImpact, r.Action.Certainty, r.Action.Status, r.Payload.Reason ?? "",
                     projection is { TargetMet: true } && kept.Contains(proposed[i]) && PlanPolicy.IsOptional(context!, kept, proposed[i]),
-                    po?.StockDaysLeft, po?.IsBestSeller ?? false);
+                    po?.StockDaysLeft, context is null ? null : ActionReasons.StockWarning(context, proposed[i]));
             }).ToList());
     }
 

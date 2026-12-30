@@ -349,6 +349,15 @@ dd {
   background: var(--yellow);
 }
 
+.stock-warning {
+  justify-self: start;
+  max-width: 65ch;
+  padding: 0.35rem 0.75rem;
+  border-left: 4px solid var(--ink);
+  background: var(--yellow);
+  font-weight: 600;
+}
+
 .reason {
   max-width: 65ch;
 }

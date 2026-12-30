@@ -21,8 +21,7 @@ public class AgentRunnerTests
     [Fact]
     public async Task Rencana_yang_lolos_diterima_dan_setiap_langkah_dicatat()
     {
-        var llm = new FakeLlm(Call("cari_piutang"), Submit("Paling mudah ditagih.",
-            ("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23")));
+        var llm = new FakeLlm(Call("cari_piutang"), Submit(("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23")));
 
         var outcome = await RunAsync(llm, AgentTestData.Context());
 
@@ -36,8 +35,7 @@ public class AgentRunnerTests
     [Fact]
     public async Task Angka_dan_peringatan_kas_negatif_setelah_target_diisi_kode()
     {
-        var llm = new FakeLlm(Call("cari_piutang"), Call("cari_po"), Submit("Tidak mengganggu stok.",
-            ("COLLECT_INVOICE", 7, "2027-01-23"), ("POSTPONE_PO", 6, "2027-02-01")));
+        var llm = new FakeLlm(Call("cari_piutang"), Call("cari_po"), Submit(("COLLECT_INVOICE", 7, "2027-01-23"), ("POSTPONE_PO", 6, "2027-02-01")));
 
         var outcome = await RunAsync(llm, AgentTestData.Context());
 
@@ -52,8 +50,7 @@ public class AgentRunnerTests
         context.Cash.Goal.Description = "bayar supplier a, bukan toko x";
         var llm = new FakeLlm(
             Call("proyeksi_kas"), Call("cari_piutang"), Call("cari_po"), Call("baca_aturan_pemilik"),
-            history => Submit($"Tagih {((ToolResultMessage)history[4]).Result["invoice"]![0]!["pelanggan"]}.",
-                ("COLLECT_INVOICE", 7, "2027-01-23"), ("POSTPONE_PO", 6, "2027-02-01"))(history));
+            Submit(("COLLECT_INVOICE", 7, "2027-01-23"), ("POSTPONE_PO", 6, "2027-02-01")));
 
         var outcome = await RunAsync(llm, context);
 
@@ -62,14 +59,13 @@ public class AgentRunnerTests
             foreach (var name in new[] { "Toko X", "Toko Y", "Supplier A", "Supplier B" })
                 Assert.DoesNotContain(name, sent, StringComparison.OrdinalIgnoreCase);
         });
-        Assert.All(outcome.Draft!.Reasons, reason => Assert.StartsWith("Tagih Toko", reason));
+        Assert.NotNull(outcome.Draft);
     }
 
     [Fact]
     public async Task Rencana_yang_melanggar_aturan_pemilik_ditolak()
     {
-        var llm = new FakeLlm(Call("cari_piutang"), Submit("Tagih semua.",
-            ("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23")), Text("selesai"));
+        var llm = new FakeLlm(Call("cari_piutang"), Submit(("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23")), Text("selesai"));
 
         var outcome = await RunAsync(llm, AgentTestData.Context().ForbidCollecting("Toko Y", Jan31));
 
@@ -90,7 +86,7 @@ public class AgentRunnerTests
     [Fact]
     public async Task Rencana_yang_belum_mencapai_target_ditolak()
     {
-        var llm = new FakeLlm(Call("cari_piutang"), Submit("Tagih satu.", ("COLLECT_INVOICE", 7, "2027-01-23")), Text("selesai"));
+        var llm = new FakeLlm(Call("cari_piutang"), Submit(("COLLECT_INVOICE", 7, "2027-01-23")), Text("selesai"));
 
         var outcome = await RunAsync(llm, AgentTestData.Context());
 
@@ -105,7 +101,7 @@ public class AgentRunnerTests
     {
         var llm = new FakeLlm(Call("ajukan_rencana", new
         {
-            aksi = new[] { new { jenis = "COLLECT_INVOICE", id, tanggal = "2027-01-23", alasan = "Tagih." } },
+            aksi = new[] { new { jenis = "COLLECT_INVOICE", id, tanggal = "2027-01-23", alasan = new[] { "LEWAT_JATUH_TEMPO" } } },
             target_mustahil = false
         }), Text("selesai"));
 
@@ -168,21 +164,6 @@ public class AgentRunnerTests
     }
 
     [Theory]
-    [InlineData("Tagihannya 5 juta.")]
-    [InlineData("Tagihannya lima juta.")]
-    [InlineData("Supaya kas tetap cukup.")]
-    [InlineData("Menjaga kas pada tanggal target di atas batas minimum.")]
-    [InlineData("Dengan ini saldo tidak kurang.")]
-    [InlineData("")]
-    public void Alasan_llm_tidak_boleh_memuat_angka_atau_menilai_kas(string reason) =>
-        Assert.NotNull(PlanExplanation.ValidateReason(reason));
-
-    [Theory]
-    [InlineData("INV_1 paling cepat dibayar dibanding pelanggan lain.")]
-    [InlineData("Stok barang PO_2 masih cukup lama, jadi bisa ditunda untuk menambah kas.")]
-    public void Alasan_tentang_invoice_dan_stok_diterima(string reason) => Assert.Null(PlanExplanation.ValidateReason(reason));
-
-    [Theory]
     [InlineData(18, 0, CashStatus.Short, "Kas pada 25 Jan 2027 kurang Rp12.000.000.")]
     [InlineData(18, 3, CashStatus.Short, "Kas pada 25 Jan 2027 kurang Rp15.000.000 dari batas minimum Rp3.000.000.")]
     [InlineData(6, 0, CashStatus.Enough, "Kas pada 25 Jan 2027 cukup, sisanya Rp0.")]
@@ -228,7 +209,7 @@ public class AgentRunnerTests
         var context = AgentTestData.Context();
         var llm = new FakeLlm(Call("proyeksi_kas"), Call("cari_piutang"), Call("cari_po"), Call("baca_aturan_pemilik"),
             Simulate(("COLLECT_INVOICE", 7, "2027-01-23"), ("POSTPONE_PO", 6, "2027-02-01")),
-            Submit("Tidak mengganggu stok.", ("COLLECT_INVOICE", 7, "2027-01-23"), ("POSTPONE_PO", 6, "2027-02-01")));
+            Submit(("COLLECT_INVOICE", 7, "2027-01-23"), ("POSTPONE_PO", 6, "2027-02-01")));
         await RunAsync(llm, context);
 
         var texts = _steps.Select(s => StepSummary.Of(s.ToolName, JsonSerializer.Deserialize<JsonElement>(s.Input),
@@ -359,8 +340,7 @@ public class AgentRunnerTests
         {
             Rejected = new HashSet<RejectedAction> { new(PlanActionType.CollectInvoice, tokoY.Id) }
         };
-        var llm = new FakeLlm(Call("cari_piutang"), Call("baca_aturan_pemilik"), Submit("Tagih semua.",
-            ("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-02-20")), Text("selesai"));
+        var llm = new FakeLlm(Call("cari_piutang"), Call("baca_aturan_pemilik"), Submit(("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-02-20")), Text("selesai"));
 
         var outcome = await RunAsync(llm, context);
 
@@ -377,7 +357,7 @@ public class AgentRunnerTests
         var empty = JsonSerializer.SerializeToElement(new { });
         var llm = new FakeLlm(
             _ => new LlmResponse([.. names.Select(n => new LlmToolCall(n, n, empty))], "", 100, []),
-            Submit("Tagih keduanya.", ("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23")));
+            Submit(("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23")));
 
         var outcome = await RunAsync(llm, AgentTestData.Context());
 
@@ -441,7 +421,7 @@ public class AgentRunnerTests
     {
         var search = Call("proyeksi_kas");
         var llm = new FakeLlm(Call("cari_piutang"), search, search, search, search, search, search, search, search,
-            Submit("Tagih keduanya.", ("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23")));
+            Submit(("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23")));
 
         var outcome = await RunAsync(llm, AgentTestData.Context());
 
@@ -493,11 +473,11 @@ public class AgentRunnerTests
     public async Task Aksi_berpengaruh_nol_ditandai_di_simulasi_dan_ditolak_saat_diajukan(
         string type, int million, string date, int impactMillion)
     {
-        // Tanpa aksi ini pun target tetap tercapai, jadi penolakannya hanya karena pengaruh Rp0.
+        // Kas tanpa aksi -4 juta, jadi satu aksi berpengaruh 6 juta sudah cukup dan juga dibutuhkan.
         var context = AgentTestData.Context();
         context.Cash.Entries.Single(e => e.Category == "Gaji").Amount = 10_000_000m;
         var llm = new FakeLlm(Call("cari_piutang"), Call("cari_po"),
-            Simulate((type, million, date)), Submit("Pakai aksi ini.", (type, million, date)), Text("selesai"));
+            Simulate((type, million, date)), Submit((type, million, date)), Text("selesai"));
 
         var outcome = await RunAsync(llm, context);
 

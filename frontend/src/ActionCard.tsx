@@ -79,12 +79,9 @@ export function ActionCard({ client, action, today, isLocked, onRejected, onRunS
         <li className="tag">{certaintyText[action.certainty]}</li>
         {action.isOptional && <li className="tag tag-optional">Opsional</li>}
         <li>{actionDate(action)}</li>
-        {action.stockDaysLeft !== null && (
-          <li>
-            Sisa stok {action.stockDaysLeft} hari{action.isBestSeller && ', barang terlaris'}
-          </li>
-        )}
+        {action.stockDaysLeft !== null && !action.stockWarning && <li>Sisa stok {action.stockDaysLeft} hari</li>}
       </ul>
+      {action.stockWarning && !isRejected && <p className="stock-warning">{action.stockWarning}</p>}
       {action.reason && <p className="reason">{action.reason}</p>}
 
       {isRejected && <p className="stamp">Ditolak</p>}

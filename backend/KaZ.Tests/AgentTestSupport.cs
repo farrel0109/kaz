@@ -37,13 +37,21 @@ internal sealed class FakeLlm(params Func<IReadOnlyList<LlmMessage>, LlmResponse
     public static Func<IReadOnlyList<LlmMessage>, LlmResponse> Simulate(params (string Type, int Million, string Date)[] actions) =>
         history => ToolCall("simulasi_rencana", new { aksi = Actions(history, actions) });
 
-    public static Func<IReadOnlyList<LlmMessage>, LlmResponse> Submit(string reason, params (string Type, int Million, string Date)[] actions) =>
-        history => ToolCall("ajukan_rencana", new { aksi = Actions(history, actions, reason), target_mustahil = false });
+    public static Func<IReadOnlyList<LlmMessage>, LlmResponse> Submit(params (string Type, int Million, string Date)[] actions) =>
+        history => ToolCall("ajukan_rencana", new { aksi = Actions(history, actions), target_mustahil = false });
+
+    /// <summary>Semua aksi memakai kode alasan yang sama, termasuk yang sengaja salah.</summary>
+    public static Func<IReadOnlyList<LlmMessage>, LlmResponse> SubmitWithReasons(
+        string[] reasons, params (string Type, int Million, string Date)[] actions) =>
+        history => ToolCall("ajukan_rencana", new { aksi = Actions(history, actions, reasons), target_mustahil = false });
 
     /// <summary>Mencari kode invoice atau PO dari hasil tool berdasarkan nominalnya, seperti yang dilakukan LLM.</summary>
     private static object[] Actions(
-        IReadOnlyList<LlmMessage> history, (string Type, int Million, string Date)[] actions, string reason = "") =>
-        [.. actions.Select(a => new { jenis = a.Type, id = CodeFor(history, a.Million), tanggal = a.Date, alasan = reason })];
+        IReadOnlyList<LlmMessage> history, (string Type, int Million, string Date)[] actions, string[]? reasons = null) =>
+        [.. actions.Select(a => new { jenis = a.Type, id = CodeFor(history, a.Million), tanggal = a.Date, alasan = reasons ?? [DefaultReason(a.Type, a.Million)] })];
+
+    private static string DefaultReason(string type, int million) =>
+        type == "COLLECT_INVOICE" ? "LEWAT_JATUH_TEMPO" : million == 12 ? "NOMINAL_TERBESAR" : "BUKAN_TERLARIS";
 
     private static string CodeFor(IReadOnlyList<LlmMessage> history, int million) =>
         history.OfType<ToolResultMessage>()

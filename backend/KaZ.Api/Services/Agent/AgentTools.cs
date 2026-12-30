@@ -5,7 +5,7 @@ using KaZ.Api.Models;
 
 namespace KaZ.Api.Services.Agent;
 
-/// <param name="Reasons">Alasan LLM untuk setiap aksi, dengan urutan yang sama seperti Actions.</param>
+/// <param name="Reasons">Kalimat alasan untuk setiap aksi, ditulis kode dari kode alasan pilihan LLM, dengan urutan yang sama seperti Actions.</param>
 public sealed record PlanDraft(
     IReadOnlyList<ProposedAction> Actions, IReadOnlyList<string> Reasons, CashProjection Projection, string Explanation, bool Infeasible);
 
@@ -15,6 +15,7 @@ public sealed record ToolOutcome(JsonObject Output, bool IsError = false, PlanDr
 public sealed class AgentTools(AgentContext context)
 {
     private const string RemoveUseless = "Hapus aksi berpengaruh Rp0, atau untuk PO pakai tanggal di dalam tanggal_sah.";
+    private const string KeepBestSeller = "Target tetap tercapai tanpa menyentuh PO barang terlaris, jadi hapus aksi itu.";
     private readonly CodeNames _codes = new(context);
 
     public const string SubmitName = "ajukan_rencana";
@@ -36,8 +37,8 @@ public sealed class AgentTools(AgentContext context)
                 """, "aksi", "target_mustahil"))
     ];
 
-    private const string ReasonSchema = """
-        , "alasan": {"type": "string", "description": "Satu kalimat bahasa Indonesia untuk pemilik: mengapa invoice atau PO ini yang dipilih, misalnya riwayat telat, sisa stok, atau barang terlaris. Jangan menulis angka, tanggal, atau penilaian kas cukup maupun kurang."}
+    private static string ReasonSchema => $$"""
+        , "alasan": {"type": "array", "items": {"type": "string", "enum": [{{string.Join(", ", ActionReasons.Codes.Keys.Select(c => $"\"{c}\""))}}]}, "description": "Satu atau dua kode alasan yang benar menurut data. Untuk setiap aksi, simulasi_rencana memberi daftar alasan_sah. RIWAYAT_TEPAT_WAKTU hanya untuk rata-rata telat 0 hari."}
         """;
 
     private static string ActionsSchema(string extraProperty = "", string extraRequired = "") => $$"""
@@ -151,23 +152,29 @@ public sealed class AgentTools(AgentContext context)
         if (result.Projection is not null)
         {
             var useless = UselessActions(actions);
-            outcome.Output["saran"] = (isMet
+            var unnecessary = UnnecessaryBestSellers(actions);
+            outcome.Output["saran"] = (isMet && unnecessary.Length > 0
+                ? $"perbaiki: {KeepBestSeller} Aksi itu: {unnecessary}."
+                : isMet && PlanPolicy.HasBestSellerAlternative(context, actions)
+                ? "lanjut_mencari: target bisa dicapai tanpa menyentuh PO barang terlaris. Coba aksi lain dulu."
+                : isMet
                 ? "ajukan: rencana ini sudah memenuhi target. Peringatan ditampilkan otomatis kepada pemilik."
                 : "lanjut_mencari: kas target masih di bawah batas minimum.")
                 + (useless.Length > 0 ? $" {RemoveUseless} Aksi itu: {useless}." : "");
-            outcome.Output["pengaruh_aksi"] = new JsonArray([.. actions.Select(DescribeImpact)]);
+            outcome.Output["pengaruh_aksi"] = new JsonArray([.. actions.Select(a => DescribeImpact(actions, a))]);
         }
         outcome.Output["tanggal_sah"] = new JsonObject(actions.Select(a => a.TargetId).Distinct()
             .Select(id => KeyValuePair.Create(_codes.CodeOf(id), ValidDates(id))));
         return outcome;
     }
 
-    private JsonObject DescribeImpact(ProposedAction action)
+    private JsonObject DescribeImpact(IReadOnlyList<ProposedAction> actions, ProposedAction action)
     {
         var impact = PlanPolicy.Impact(context, action).CashImpact;
         var row = new JsonObject
         {
-            ["id"] = _codes.CodeOf(action.TargetId), ["jenis"] = Code(action.Type), ["pengaruh_kas_target"] = impact
+            ["id"] = _codes.CodeOf(action.TargetId), ["jenis"] = Code(action.Type), ["pengaruh_kas_target"] = impact,
+            ["alasan_sah"] = ValidReasons(actions, action)
         };
         if (impact == 0) row["catatan"] = "tidak berguna, hapus";
         return row;
@@ -177,6 +184,14 @@ public sealed class AgentTools(AgentContext context)
     private string UselessActions(IEnumerable<ProposedAction> actions) => string.Join(", ", actions
         .Where(a => PlanPolicy.Impact(context, a).CashImpact == 0)
         .Select(a => $"{Code(a.Type)} {_codes.CodeOf(a.TargetId)}"));
+
+    /// <summary>PO barang terlaris yang disentuh padahal target tercapai tanpanya.</summary>
+    private string UnnecessaryBestSellers(IReadOnlyList<ProposedAction> actions) => string.Join(", ", actions
+        .Where(a => PlanPolicy.IsUnnecessaryBestSeller(context, actions, a))
+        .Select(a => $"{Code(a.Type)} {_codes.CodeOf(a.TargetId)}"));
+
+    private JsonArray ValidReasons(IReadOnlyList<ProposedAction> actions, ProposedAction action) =>
+        new([.. ActionReasons.ValidFor(context, actions, action).Select(r => JsonValue.Create(ActionReasons.CodeOf(r)))]);
 
     private static string Code(PlanActionType type) => JsonNamingPolicy.SnakeCaseUpper.ConvertName(type.ToString());
 
@@ -196,24 +211,56 @@ public sealed class AgentTools(AgentContext context)
                 : Accept([], [], best, infeasible: true);
         }
 
-        List<string> reasons = [.. arguments.GetProperty("aksi").EnumerateArray().Select(a => ReadString(a, "alasan"))];
-        if (reasons.Select(PlanExplanation.ValidateReason).FirstOrDefault(e => e is not null) is { } invalid)
-            return Error(invalid, "Tulis ulang alasan itu, lalu ajukan lagi dengan aksi yang sama.");
-
         var result = PlanPolicy.Evaluate(context, actions);
         if (result.Projection is not { } projection) return Error(result.Error!, "Perbaiki atau ganti aksi itu, lalu ajukan lagi.");
         if (UselessActions(actions) is { Length: > 0 } useless)
             return Error($"Aksi ini berpengaruh Rp0 terhadap kas target: {useless}.", RemoveUseless);
-        return projection.TargetMet
-            ? Accept(actions, reasons, projection, infeasible: false)
-            : Error($"Rencana belum lolos: kas target {projection.AtTarget.Cash}, batas minimum {projection.MinimumCash}.",
+        if (!projection.TargetMet)
+            return Error($"Rencana belum lolos: kas target {projection.AtTarget.Cash}, batas minimum {projection.MinimumCash}.",
                 "Cari kombinasi lain. Jika semua kombinasi sudah dicoba, ajukan dengan target_mustahil true.");
+        if (UnnecessaryBestSellers(actions) is { Length: > 0 } unnecessary)
+            return Error($"PO barang terlaris disentuh tanpa perlu: {unnecessary}.", KeepBestSeller);
+        return TryDescribeReasons(arguments.GetProperty("aksi"), actions, out var reasons, out error)
+            ? Accept(actions, reasons, projection, infeasible: false)
+            : error;
+    }
+
+    /// <summary>Kode alasan diperiksa ke data. Satu kode yang salah membuat rencana ditolak.</summary>
+    private bool TryDescribeReasons(
+        JsonElement items, IReadOnlyList<ProposedAction> actions, out List<string> reasons, out ToolOutcome error)
+    {
+        reasons = [];
+        List<string> problems = [];
+        var valid = new JsonObject();
+        foreach (var (item, action) in items.EnumerateArray().Zip(actions))
+        {
+            var target = _codes.CodeOf(action.TargetId);
+            List<string> codes = item.TryGetProperty("alasan", out var value) && value.ValueKind == JsonValueKind.Array
+                ? [.. value.EnumerateArray().Select(c => c.ValueKind == JsonValueKind.String ? c.GetString()! : "").Distinct()]
+                : [];
+            var sentences = codes.Select(c => ActionReasons.Codes.TryGetValue(c, out var reason)
+                ? ActionReasons.Describe(context, actions, action, reason) : null).ToList();
+
+            if (codes.Count is 0 or > ActionReasons.MaxPerAction) problems.Add($"{target} harus punya satu atau dua kode alasan");
+            else if (sentences.Contains(null))
+                problems.Add($"alasan {target} tidak benar menurut data: {string.Join(", ", codes.Where((_, i) => sentences[i] is null))}");
+            else
+            {
+                reasons.Add(string.Join(" ", sentences));
+                continue;
+            }
+            valid[target] = ValidReasons(actions, action);
+        }
+
+        error = Error($"Alasan belum benar: {string.Join("; ", problems)}.", "Pilih dari alasan_sah, lalu ajukan lagi dengan aksi yang sama.");
+        error.Output["alasan_sah"] = valid;
+        return problems.Count == 0;
     }
 
     private ToolOutcome Accept(
         IReadOnlyList<ProposedAction> actions, IReadOnlyList<string> reasons, CashProjection projection, bool infeasible) =>
         new(Describe(projection), Draft: new PlanDraft(
-            actions, [.. reasons.Select(r => _codes.Unmask(r.Trim()))], projection, PlanExplanation.Build(projection, infeasible), infeasible));
+            actions, reasons, projection, PlanExplanation.Build(projection, infeasible), infeasible));
 
     private bool TryReadActions(JsonElement arguments, out List<ProposedAction> actions, out ToolOutcome error)
     {

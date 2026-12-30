@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using KaZ.Api.Models;
 
 namespace KaZ.Api.Services.Agent;
@@ -11,22 +10,11 @@ public enum CashStatus
     Short
 }
 
-/// <summary>Kalimat tentang keadaan kas dibuat kode dari hasil simulasi. LLM hanya menulis alasan memilih aksi.</summary>
-public static partial class PlanExplanation
+/// <summary>Kalimat tentang keadaan kas dibuat kode dari hasil simulasi. LLM hanya memilih aksi dan kode alasannya.</summary>
+public static class PlanExplanation
 {
     private static readonly string[] Months =
         ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
-
-    /// <summary>Mengembalikan pesan kesalahan jika alasan LLM kosong, memuat angka, atau menilai keadaan kas.</summary>
-    public static string? ValidateReason(string reason)
-    {
-        if (string.IsNullOrWhiteSpace(reason)) return "Alasan setiap aksi wajib diisi.";
-        if (NumberPattern().IsMatch(CodeNames.CodePattern().Replace(reason, "")))
-            return "Alasan tidak boleh memuat angka, nominal, atau tanggal.";
-        return CashClaimPattern().IsMatch(reason)
-            ? "Alasan tidak boleh menilai kas cukup, kurang, aman, atau dibandingkan batas minimum. Kalimat itu dibuat sistem."
-            : null;
-    }
 
     public static CashStatus StatusOf(CashProjection projection) => projection.TargetMet ? CashStatus.Enough
         : projection.AtTarget.Cash < 0 ? CashStatus.Short
@@ -72,13 +60,4 @@ public static partial class PlanExplanation
         (amount < 0 ? "-Rp" : "Rp") + Math.Abs(amount).ToString("#,0", CultureInfo.InvariantCulture).Replace(',', '.');
 
     public static string Date(DateOnly date) => $"{date.Day} {Months[date.Month - 1]} {date.Year}";
-
-    [GeneratedRegex(@"\d|\b(ribu|juta|miliar|triliun)\b", RegexOptions.IgnoreCase)]
-    private static partial Regex NumberPattern();
-
-    // Hanya penilaian yang mengikuti kata kas, supaya "stoknya masih cukup" tetap boleh.
-    [GeneratedRegex(
-        @"\b(batas|kas) minimum\b|\b(kas|saldo)\b(\W+\w+){0,4}?\W+(cukup|mencukupi|kurang|aman|negatif|minus|di atas|di bawah)\b",
-        RegexOptions.IgnoreCase)]
-    private static partial Regex CashClaimPattern();
 }

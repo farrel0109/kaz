@@ -20,6 +20,31 @@ public sealed class GeminiLiveTheoryAttribute : TheoryAttribute
     }
 }
 
+/// <summary>
+/// Kebenaran alasan dan PO terlaris dinilai dengan tabel fakta di bawah, bukan dengan kode aplikasi yang sedang diuji.
+/// Pada kedua kasus yang bisa dicapai, target tercapai tanpa Supplier A, jadi Supplier A tidak pernah perlu disentuh.
+/// </summary>
+internal static class DemoFacts
+{
+    public const string BestSellerSupplier = "Supplier A";
+
+    // DIBUTUHKAN_UNTUK_TARGET tidak ada di sini, karena kebenarannya bergantung pada rencananya.
+    private static readonly Dictionary<string, string[]> TrueReasons = new()
+    {
+        ["Toko X"] = ["LEWAT_JATUH_TEMPO", "NOMINAL_TERBESAR", "SERING_TELAT"],
+        ["Toko Y"] = ["LEWAT_JATUH_TEMPO", "SERING_TELAT"],
+        ["Supplier A"] = ["NOMINAL_TERBESAR", "SUPPLIER_MENERIMA_CICILAN"],
+        ["Supplier B"] = ["STOK_MASIH_CUKUP", "BUKAN_TERLARIS"]
+    };
+
+    public static bool IsTrue(PlanResponse plan, PlanActionResponse action, string reason) => reason switch
+    {
+        "DIBUTUHKAN_UNTUK_TARGET" => plan.ProjectedCash - action.CashImpact < 0,
+        "SUPPLIER_MENERIMA_CICILAN" when action.Type != PlanActionType.PartialPayPo => false,
+        _ => TrueReasons[action.TargetName].Contains(reason)
+    };
+}
+
 /// <summary>Tiga kasus demo, masing-masing tiga kali. Rangkuman hasilnya disimpan di docs/uji-agen.md.</summary>
 public class GeminiLiveTests(ITestOutputHelper output)
 {
@@ -104,17 +129,31 @@ public class GeminiLiveTests(ITestOutputHelper output)
     private async Task<bool> ReportAsync(
         string scenario, AgentService service, FinishedRun result, TimeSpan duration, bool isCorrect)
     {
-        var isOk = isCorrect && duration < TimeSpan.FromSeconds(60);
         _isDailyQuotaUsedUp |= result.Message.Contains("Kuota harian");
         var log = (await service.GetRunAsync(result.RunId, default))!;
+        var (wrongReasons, touchedBestSellers) = CheckFacts(result.Plan, log);
+        var isOk = isCorrect && duration < TimeSpan.FromSeconds(60) && wrongReasons.Count == 0 && touchedBestSellers == 0;
         output.WriteLine($"== {scenario}: {(isOk ? "LOLOS" : "GAGAL")}, {result.Status}, {log.TotalTokens} token, "
             + $"{duration.TotalSeconds:0.0} detik, {Requests.Count} permintaan sejak awal");
         foreach (var step in log.Steps)
             output.WriteLine($"{step.StepNo}. [{step.DurationMs} ms, {step.TokenCount} token, {step.Model}] {step.ToolName} {step.Input} => {step.Output}");
+        output.WriteLine($"Alasan salah: {(wrongReasons.Count == 0 ? "tidak ada" : string.Join(", ", wrongReasons))}. PO terlaris disentuh: {touchedBestSellers}.");
         output.WriteLine(result.Message);
         foreach (var action in result.Plan?.Actions ?? [])
             output.WriteLine($"- {action.Type} {action.TargetName} {action.Date:yyyy-MM-dd} {action.CashImpact} {(action.IsOptional ? "opsional " : "")}{action.Reason}");
         return isOk;
+    }
+
+    /// <summary>Kode alasan dibaca dari pengajuan terakhir di log, urutannya sama dengan aksi di rencana.</summary>
+    private static (List<string> WrongReasons, int TouchedBestSellers) CheckFacts(PlanResponse? plan, AgentRunResponse log)
+    {
+        if (plan is null || plan.Actions.Count == 0) return ([], 0);
+        var submitted = log.Steps.Last(s => s.ToolName == AgentTools.SubmitName).Input.GetProperty("aksi").EnumerateArray().ToList();
+        Assert.Equal(submitted.Count, plan.Actions.Count);
+        var wrong = plan.Actions.SelectMany((action, i) => submitted[i].GetProperty("alasan").EnumerateArray()
+            .Select(r => r.GetString()!).Where(r => !DemoFacts.IsTrue(plan, action, r))
+            .Select(r => $"{action.TargetName} {r}")).ToList();
+        return (wrong, plan.Actions.Count(a => a.TargetName == DemoFacts.BestSellerSupplier));
     }
 
     private sealed class CountingHandler() : DelegatingHandler(new HttpClientHandler())

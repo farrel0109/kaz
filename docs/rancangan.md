@@ -103,7 +103,9 @@ Batasnya: hanya nama yang ada di database yang dikenali. Singkatan, salah ketik,
 - Aksi yang ditolak otomatis dilarang untuk target kas yang sama, walaupun aturannya tidak dikonfirmasi.
 - PO hanya boleh ditunda atau dilunasi setelah tanggal target, karena tanggal yang lebih awal tidak menambah kas target.
 - Rencana yang memuat aksi berpengaruh Rp0 terhadap kas target ditolak backend.
-- Kalimat tentang cukup atau kurangnya kas dibuat kode. LLM hanya menulis alasan memilih setiap aksi, dan alasan yang memuat angka atau menilai kas ditolak.
+- Kalimat tentang cukup atau kurangnya kas dibuat kode. LLM hanya memilih satu atau dua kode alasan per aksi dari daftar tetap.
+- Backend memeriksa setiap kode alasan ke data, menolak yang salah, lalu menulis kalimat dan angkanya. `RIWAYAT_TEPAT_WAKTU` hanya sah untuk rata-rata telat 0 hari.
+- PO barang terlaris tidak boleh ditunda atau dibayar separuh jika rencana tetap memenuhi target tanpa aksi itu. Jika terpaksa disentuh, kartunya menampilkan peringatan sisa hari stok.
 - Aksi diberi label opsional jika target tetap tercapai tanpanya, selama aksi lain tetap berjalan.
 - Aturan yang dikonfirmasi pemilik juga berlaku untuk target berikutnya, sampai masa berlakunya habis.
 

@@ -5,10 +5,11 @@ using KaZ.Api.Services.Agent;
 
 namespace KaZ.Api.Contracts;
 
+/// <param name="StockWarning">Hanya untuk PO barang terlaris yang disentuh rencana.</param>
 public record PlanActionResponse(
     Guid Id, PlanActionType Type, Guid TargetId, string TargetName, DateOnly Date,
     decimal CashImpact, CashCertainty Certainty, PlanActionStatus Status,
-    string Reason, bool IsOptional, int? StockDaysLeft, bool IsBestSeller);
+    string Reason, bool IsOptional, int? StockDaysLeft, string? StockWarning);
 
 /// <summary>Keadaan kas satu proyeksi. Semua kalimatnya dibuat kode.</summary>
 public record CashSummaryResponse(

@@ -26,12 +26,13 @@ public static class PlanPolicy
     }
 
     /// <summary>Kas terbaik yang mungkin pada tanggal target. Dipakai untuk membuktikan bahwa target benar-benar mustahil.</summary>
-    public static CashProjection BestCase(AgentContext context)
+    public static CashProjection BestCase(AgentContext context, bool keepBestSellers = false)
     {
         var target = context.Cash.Goal.TargetDate;
         var end = target.AddDays(CashEngine.DaysAfterTarget);
         var collections = context.Cash.Invoices.Select(i => Action(PlanActionType.CollectInvoice, i.Id, target));
-        var reliefs = context.Cash.PurchaseOrders.Where(p => p.PayDate <= target).Select(p =>
+        var reliefs = context.Cash.PurchaseOrders
+            .Where(p => p.PayDate <= target && !(keepBestSellers && p.IsBestSeller)).Select(p =>
         {
             var postpone = Action(PlanActionType.PostponePo, p.Id, end);
             return IsAllowed(context, postpone) ? postpone : Action(PlanActionType.PartialPayPo, p.Id, end);
@@ -54,6 +55,16 @@ public static class PlanPolicy
     /// <summary>True jika target tetap tercapai tanpa aksi ini, selama semua aksi lain tetap berjalan.</summary>
     public static bool IsOptional(AgentContext context, IReadOnlyList<ProposedAction> actions, ProposedAction action) =>
         CashEngine.Simulate(context.Cash, [.. actions.Where(a => a != action)]).Projection is { TargetMet: true };
+
+    /// <summary>True jika rencana menyentuh PO barang terlaris padahal kombinasi lain bisa mencapai target.</summary>
+    public static bool HasBestSellerAlternative(AgentContext context, IReadOnlyList<ProposedAction> actions) =>
+        actions.Any(a => context.Cash.PurchaseOrders.Any(p => p.Id == a.TargetId && p.IsBestSeller))
+            && BestCase(context, keepBestSellers: true).TargetMet;
+
+    /// <summary>True jika aksi menunda atau membayar separuh PO barang terlaris padahal target tercapai tanpanya.</summary>
+    public static bool IsUnnecessaryBestSeller(
+        AgentContext context, IReadOnlyList<ProposedAction> actions, ProposedAction action) =>
+        context.Cash.PurchaseOrders.Any(p => p.Id == action.TargetId && p.IsBestSeller) && IsOptional(context, actions, action);
 
     /// <summary>Rentang tanggal yang diterima untuk satu invoice atau PO, atau null jika tidak ada aksi yang diizinkan.</summary>
     public static (DateOnly From, DateOnly To)? ValidDates(AgentContext context, Guid targetId)

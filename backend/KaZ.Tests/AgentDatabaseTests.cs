@@ -90,7 +90,7 @@ public class AgentDatabaseTests
     private static readonly Func<IReadOnlyList<LlmMessage>, LlmResponse>[] PlanWithBothShops =
     [
         Call("cari_piutang"),
-        Submit("Tagih keduanya.", ("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23"))
+        Submit(("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23"))
     ];
 
     private static async Task<T> WithServiceAsync<T>(Guid businessId, FakeLlm llm, Func<AgentService, Task<T>> action)
@@ -114,7 +114,7 @@ public class AgentDatabaseTests
         // LLM palsu sengaja mencoba Toko Y lagi, dan backend harus menolaknya sebelum menerima rencana baru.
         var second = await WithServiceAsync(business, new FakeLlm(
                 [.. PlanWithBothShops, Call("cari_po"),
-                 Submit("Tagih satu dan tunda PO.", ("COLLECT_INVOICE", 7, "2027-01-23"), ("POSTPONE_PO", 6, "2027-02-01"))]),
+                 Submit(("COLLECT_INVOICE", 7, "2027-01-23"), ("POSTPONE_PO", 6, "2027-02-01"))]),
             s => s.ConfirmAndRunAsync(tokoY.Id, new ConfirmRuleRequest
             {
                 RuleType = proposal.Value!.RuleType, ValidUntil = proposal.Value.ValidUntil, Reason = proposal.Value.Reason
@@ -127,7 +127,8 @@ public class AgentDatabaseTests
         Assert.Contains("-Rp5.000.000", plan.Explanation);
         Assert.Equal((CashStatus.Enough, -5_000_000m, true),
             (plan.Cash!.Status, plan.Cash.LowestAfterTarget, plan.Cash.IsLowestAfterTargetBelowMinimum));
-        Assert.All(plan.Actions, a => Assert.Equal(("Tagih satu dan tunda PO.", false), (a.Reason, a.IsOptional)));
+        Assert.Equal(["Bukan barang terlaris.", "Sudah lewat jatuh tempo 5 hari."], plan.Actions.Select(a => a.Reason).Order());
+        Assert.All(plan.Actions, a => Assert.Equal((false, null), (a.IsOptional, a.StockWarning)));
         Assert.Equal([null, 45], plan.Actions.Select(a => a.StockDaysLeft).Order());
 
         var plans = await WithServiceAsync(business, new FakeLlm(), s => s.GetPlansAsync(default));
@@ -138,6 +139,23 @@ public class AgentDatabaseTests
         Assert.Equal(["cari_piutang", "ajukan_rencana", "cari_po", "ajukan_rencana"], log!.Steps.Select(s => s.ToolName));
         Assert.Equal(400, log.TotalTokens);
         Assert.All(log.Steps, s => Assert.Equal("llm-palsu", s.Model));
+    }
+
+    [DatabaseFact]
+    public async Task Po_terlaris_yang_terpaksa_disentuh_membawa_peringatan_stok()
+    {
+        // Gaji 30 juta: 18 juta dari dua tagihan dan PO B masih kurang, jadi PO A terpaksa ikut.
+        var business = await TestDatabase.CreateBusinessAsync(rows =>
+            rows.OfType<CashEntry>().Single(e => e.Category == "Gaji").Amount = 30_000_000m);
+        var result = await WithServiceAsync(business, new FakeLlm(Call("cari_piutang"), Call("cari_po"), Submit(
+                ("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23"),
+                ("POSTPONE_PO", 6, "2027-02-01"), ("PARTIAL_PAY_PO", 12, "2027-01-26"))),
+            s => s.RunAsync(AgentRunTrigger.Manual, default));
+
+        var warnings = result.Value!.Plan!.Actions.ToDictionary(a => (a.TargetName, a.Type), a => a.StockWarning);
+        Assert.Equal("Barang terlaris. Sisa stok 5 hari, habis sekitar 15 Jan 2027. PO baru lunas 26 Jan 2027.",
+            warnings[("Supplier A", PlanActionType.PartialPayPo)]);
+        Assert.Equal(1, warnings.Values.Count(w => w is not null));
     }
 
     [DatabaseFact]

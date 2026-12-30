@@ -23,7 +23,8 @@ export interface PlanAction {
   reason: string
   isOptional: boolean
   stockDaysLeft: number | null
-  isBestSeller: boolean
+  /** Hanya untuk PO barang terlaris yang disentuh rencana. */
+  stockWarning: string | null
 }
 
 export interface Plan {

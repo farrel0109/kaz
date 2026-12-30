@@ -26,7 +26,7 @@ public class AgentWorkerTests
         provider.GetRequiredService<AgentJobQueue>(), provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<AgentWorker>.Instance);
 
     private static FakeLlm CollectBoth() => new(Call("cari_piutang"),
-        Submit("Tagih keduanya.", ("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23")));
+        Submit(("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23")));
 
     private static async Task<Guid> StartAsync(Guid businessId)
     {
