@@ -21,6 +21,7 @@ Dua garis bawah (`__`) memisahkan bagian konfigurasi. Nilai bawaan ada di `backe
 | `Demo__RunsPerSession` | Tidak | `10` | Jalan agen per sesi, termasuk membaca balasan pelanggan |
 | `Demo__RowsPerSession` | Tidak | `50` | Invoice, PO, dan perkiraan kas yang boleh ditambahkan per sesi |
 | `Demo__RunsPerDay` | Tidak | `100` | Jalan agen per hari UTC untuk seluruh aplikasi. `0` mematikan agen |
+| `Demo__RecheckDelay` | Tidak | `00:00:05` | Jeda tanpa perubahan data sebelum agen memeriksa ulang sendiri. Harus lebih dari 0 |
 | `Gemini__Models__0__Name` | Tidak | `gemini-3.5-flash-lite` | Model utama. Cadangannya `Gemini__Models__1__Name` |
 
 Simpan rahasia di pengaturan server, bukan di repo atau di image.
@@ -40,7 +41,7 @@ docker run -p 8080:8080 -v kaz-keys:/keys --env-file .env kaz
 
 ## Batas yang perlu diketahui
 
-- Jalankan **satu** container saja. Antrean agen dan hitungan sesi per IP ada di memori.
+- Jalankan **satu** container saja. Antrean agen, antrean pemeriksaan ulang, dan hitungan sesi per IP ada di memori.
 - Saat aplikasi mulai, run yang terputus ditandai gagal dan bisa dicoba lagi dari halaman.
 - Hitungan sesi per IP kembali ke nol saat aplikasi dimulai ulang. Hitungan jalan agen tersimpan di database.
 - Pengunjung di satu jaringan kampus atau kantor bisa terlihat sebagai satu IP. Naikkan `Demo__SessionsPerIp` jika diperlukan.

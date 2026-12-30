@@ -33,6 +33,7 @@ Setiap bantuan AI dicatat di sini. Kolom peninjau diisi oleh anggota tim yang me
 | 30 Desember 2026 | Claude | Menulis fitur pendukung di branch `fitur-data`: form invoice, PO, dan perkiraan kas, tombol "Sudah dibayar", dan tombol "Buka di WhatsApp", beserta 41 test. Memeriksa alurnya di browser dengan 4 kali jalan agen memakai Gemini asli. Memperbarui batas AI di `CLAUDE.md` sesuai jawaban panitia yang disampaikan tim | |
 | 30 Desember 2026 | Claude | Mengubah seluruh tampilan frontend menjadi dashboard gelap menurut contoh gambar dari tim: grafik kas harian, kalender dengan rincian per hari, navigasi bagian, dan halaman awal. Grafik memakai endpoint proyeksi dan simulasi yang sudah ada, tanpa perubahan backend. Memeriksa halaman di 390, 820, 1024, dan 1440 px, kontras teks, dan alur menyetujui, menjalankan rencana, serta mencatat pembayaran, dengan 1 kali jalan agen memakai Gemini asli. Logika di `cashDays.ts` belum punya test otomatis | |
 | 30 Desember 2026 | Claude | Memasang font Outfit (paket `@fontsource-variable/outfit`, lisensi OFL) dan memakainya di seluruh halaman, lalu memeriksa tata letak di 320, 390, 820, dan 1440 px. Menambah teks lisensinya ke hasil build, mengukur kontras semua teks, dan memperbaiki satu warna di kalender yang kurang dari 4,5:1 | |
+| 30 Desember 2026 | Claude | Menulis prototipe pemeriksaan ulang otomatis di branch `ai/pemicu-agen`: agen berjalan sendiri setelah data berubah, hanya jika kode menghitung bahwa rencana baru diperlukan. Termasuk 25 test, perubahan halaman, dan 3 percobaan Gemini asli (3 dari 3 berhasil) di docs/uji-agen.md. **Mengubah logika inti**, jadi tidak boleh masuk `main` sebelum ada izin panitia atau ditulis tim | |
 
 ## File yang ditulis Claude
 
@@ -61,6 +62,19 @@ File ini menentukan perilaku agen, hitungan uang, dan kendali manusia. Tinjau ba
 | `Data/AppDbContext.cs` | Pemisahan data usaha dan batasan database |
 | `Data/CurrentBusiness.cs` | `business_id` dari token |
 | `Data/JobBusiness.cs` | `business_id` untuk proses latar belakang |
+
+**Prototipe di branch `ai/pemicu-agen`.** Logika inti yang ditulis atau diubah Claude untuk pemeriksaan ulang otomatis:
+
+| File di `backend/KaZ.Api` | Isi |
+| --- | --- |
+| `Services/Agent/Recheck.cs` (baru) | Antrean 5 detik, penggabungan perubahan, dan penundaan selama agen berjalan |
+| `Services/Agent/AgentService.cs` | `RecheckAsync` dan `ProjectAsync`: keputusan apakah agen perlu berjalan, serta pemeriksaan jatah |
+| `Repositories/AgentRepository.cs` | Kueri aksi yang diajukan, keputusan pemilik yang belum selesai, dan hitungan harian |
+| `Services/Agent/AgentRunner.cs` | Satu kalimat instruksi LLM untuk trigger `DataChanged` |
+| `Services/Agent/StepSummary.cs` | Kalimat penyebab pemeriksaan ulang |
+| `Models/AgentRun.cs` | Trigger `DataChanged` |
+| `Services/DashboardService.cs` | Peringatan jatah habis dan pemberitahuan persetujuan lama tidak berlaku |
+| `Services/DataEntryService.cs`, `Services/PaymentService.cs` | Memberi tahu antrean setelah data tersimpan |
 
 ### Pendukung
 

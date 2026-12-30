@@ -80,6 +80,20 @@ Setiap `POST /api/demo-session` membuat usaha demo baru yang berlaku 12 jam. Ses
 
 Pembuatan sesi dibatasi per IP, dan jalan agen dibatasi per sesi dan per hari untuk seluruh aplikasi. Membaca balasan pelanggan ikut dihitung, sedangkan usulan aturan tidak. Semua angkanya ada di bagian `Demo` di konfigurasi, dan penjelasannya di [deploy.md](deploy.md).
 
+### Pemeriksaan ulang otomatis
+
+**Prototipe di branch `ai/pemicu-agen`, belum ditinjau tim.** Agen memeriksa ulang sendiri setelah pemilik menambah invoice, PO, atau perkiraan kas, dan setelah menandai "Sudah dibayar".
+
+1. Setiap perubahan masuk ke `RecheckQueue` di memori, paling banyak satu antrean per usaha. Perubahan berikutnya mengulang waktu tunggu 5 detik (`Demo:RecheckDelay`).
+2. `RecheckWorker` menghitung kas dengan mesin kas, tanpa LLM. Jika target aman, atau rencana yang diajukan masih sah dan mencapai target, agen tidak berjalan.
+3. Selain itu, run dengan trigger `DataChanged` dicatat dan dijalankan `AgentWorker` seperti run biasa. Penyebabnya disimpan sebagai langkah pertama di `agent_steps`.
+
+- Setelah pemilik menolak aksi, pemeriksaan dilewati sampai pemilik memilih aturan atau menyusun rencana baru.
+- Jika agen lain sedang berjalan, pemeriksaan ditunda, lalu dilakukan sekali setelah agen itu selesai. Hanya perubahan data dari pemilik yang mengisi antrean, jadi agen tidak bisa memicu dirinya sendiri. Run otomatis yang gagal tidak diulang.
+- Batas per sesi dan per hari tetap berlaku. Jika habis, halaman menampilkan kekurangan kas dari mesin kas, tanpa memanggil LLM.
+- Jika rencana baru menggantikan rencana yang sudah disetujui sebagian, halaman memberi tahu bahwa persetujuan lama tidak berlaku. Agen tetap hanya mengusulkan.
+- Batasnya: pemeriksaan yang masih menunggu hilang jika aplikasi mati. Kas dihitung lagi pada perubahan data berikutnya.
+
 ## Tool agen
 
 | Tool | Fungsi | Mengubah data |
@@ -146,7 +160,7 @@ Batasnya: hanya nama yang ada di database yang dikenali. Singkatan, salah ketik,
 - Status `Paid` dan kas nyata disimpan dalam satu transaksi. Invoice dicatat sebesar sisa tagihan, PO sebesar nominal penuh.
 - Tanggal kas nyata selalu "hari ini" menurut data, yaitu awal proyeksi mesin kas, bukan jam server. Tanggal lain akan menggeser awal proyeksi dan membuang perkiraan sebelum tanggal itu.
 - Perubahan status hanya berhasil dari `Open`, jadi klik kedua dijawab 409 dan kas tidak dicatat dua kali.
-- Agen tidak punya tool untuk menambah data atau mencatat pembayaran, dan perubahan data tidak menjalankan agen. Jika rencana lama tidak bisa dihitung lagi, halaman meminta pemilik menyusun ulang.
+- Agen tidak punya tool untuk menambah data atau mencatat pembayaran, tetapi perubahan data bisa memulai [pemeriksaan ulang otomatis](#pemeriksaan-ulang-otomatis). Jika rencana lama tidak bisa dihitung lagi dan agen tidak berjalan, halaman meminta pemilik menyusun ulang.
 - **Belum tersedia:** pencatatan pembayaran sebagian dan pembatalan pembayaran. PO yang aksi bayar separuhnya sudah dijalankan tidak punya tombol "Sudah dibayar", dan server menjawab 409, supaya nominal penuh tidak tercatat keliru.
 
 ## Skema database
