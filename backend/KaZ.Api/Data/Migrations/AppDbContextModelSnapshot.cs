@@ -320,7 +320,7 @@ namespace KaZ.Api.Data.Migrations
                     b.HasOne("KaZ.Api.Models.Business", null)
                         .WithMany()
                         .HasForeignKey("BusinessId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_cash_entries_businesses_business_id");
                 });
@@ -330,7 +330,7 @@ namespace KaZ.Api.Data.Migrations
                     b.HasOne("KaZ.Api.Models.Business", null)
                         .WithMany()
                         .HasForeignKey("BusinessId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_cash_goals_businesses_business_id");
                 });
@@ -340,7 +340,7 @@ namespace KaZ.Api.Data.Migrations
                     b.HasOne("KaZ.Api.Models.Business", null)
                         .WithMany()
                         .HasForeignKey("BusinessId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_customers_businesses_business_id");
                 });
@@ -350,7 +350,7 @@ namespace KaZ.Api.Data.Migrations
                     b.HasOne("KaZ.Api.Models.Business", null)
                         .WithMany()
                         .HasForeignKey("BusinessId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_invoices_businesses_business_id");
 
@@ -358,7 +358,7 @@ namespace KaZ.Api.Data.Migrations
                         .WithMany()
                         .HasForeignKey("BusinessId", "CustomerId")
                         .HasPrincipalKey("BusinessId", "Id")
-                        .OnDelete(DeleteBehavior.NoAction)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_invoices_customers_business_id_customer_id");
                 });
@@ -368,7 +368,7 @@ namespace KaZ.Api.Data.Migrations
                     b.HasOne("KaZ.Api.Models.Business", null)
                         .WithMany()
                         .HasForeignKey("BusinessId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_purchase_orders_businesses_business_id");
 
@@ -376,7 +376,7 @@ namespace KaZ.Api.Data.Migrations
                         .WithMany()
                         .HasForeignKey("BusinessId", "SupplierId")
                         .HasPrincipalKey("BusinessId", "Id")
-                        .OnDelete(DeleteBehavior.NoAction)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_purchase_orders_suppliers_business_id_supplier_id");
                 });
@@ -386,7 +386,7 @@ namespace KaZ.Api.Data.Migrations
                     b.HasOne("KaZ.Api.Models.Business", null)
                         .WithMany()
                         .HasForeignKey("BusinessId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_suppliers_businesses_business_id");
                 });

@@ -128,6 +128,16 @@ public class AppDbContextTests
         Assert.Equal(["business_id", column], fk.Properties.Select(p => p.GetColumnName()));
     }
 
+    [Fact]
+    public void Menghapus_data_induk_yang_masih_dipakai_ditolak()
+    {
+        using var db = CreateContext(Guid.NewGuid());
+        var foreignKeys = db.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()).ToList();
+
+        Assert.Equal(8, foreignKeys.Count);
+        Assert.All(foreignKeys, fk => Assert.Equal(DeleteBehavior.Restrict, fk.DeleteBehavior));
+    }
+
     private static Guid? ReadFromClaim(string value, bool authenticated)
     {
         var identity = new ClaimsIdentity(

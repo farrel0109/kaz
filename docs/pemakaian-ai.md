@@ -12,3 +12,4 @@ Setiap bantuan AI dicatat di sini. Kolom peninjau diisi oleh anggota tim yang me
 | 30 Desember 2026 | Claude | Menulis kode tahap 1 kelompok C: kelas `CashEntry` dan `CashGoal` beserta batasan nominal dan test-nya, memasang `dotnet-ef` di repo, serta membuat dan menjalankan migration `InitialSchema` | |
 | 30 Desember 2026 | Claude | Menulis kode tahap 1 kelompok D: data dummy skenario acuan, perintah `seed-demo`, dan 3 unit test | |
 | 30 Desember 2026 | Claude | Menulis kode tahap 1 kelompok E: endpoint GET invoice, PO, dan kas (Controller, Service, Repository), token demo khusus Development, unit test, dan uji langsung ke database lokal | |
+| 30 Desember 2026 | Claude | Mengubah aturan hapus data induk menjadi Restrict lewat migration `RestrictParentDelete`, beserta test-nya | |

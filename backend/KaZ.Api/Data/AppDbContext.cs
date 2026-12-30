@@ -31,13 +31,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentBusine
         modelBuilder.Entity<Business>().HasQueryFilter(b => b.Id == CurrentBusinessId);
 
         // Foreign key ikut membawa business_id, sehingga invoice atau PO tidak bisa menunjuk data usaha lain.
-        // NoAction: pelanggan atau supplier yang masih punya invoice atau PO tidak bisa dihapus.
+        // Restrict: data induk yang masih dipakai tidak bisa dihapus. Pembersihan sesi demo harus menghapus isinya dulu.
         modelBuilder.Entity<Invoice>(invoice =>
         {
             invoice.HasOne<Customer>().WithMany()
                 .HasForeignKey(i => new { i.BusinessId, i.CustomerId })
                 .HasPrincipalKey(c => new { c.BusinessId, c.Id })
-                .OnDelete(DeleteBehavior.NoAction);
+                .OnDelete(DeleteBehavior.Restrict);
             invoice.ToTable(t => t.HasCheckConstraint(
                 "ck_invoices_amount", "amount > 0 AND paid_amount >= 0 AND paid_amount <= amount"));
         });
@@ -46,7 +46,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentBusine
             po.HasOne<Supplier>().WithMany()
                 .HasForeignKey(p => new { p.BusinessId, p.SupplierId })
                 .HasPrincipalKey(s => new { s.BusinessId, s.Id })
-                .OnDelete(DeleteBehavior.NoAction);
+                .OnDelete(DeleteBehavior.Restrict);
             po.ToTable(t => t.HasCheckConstraint("ck_purchase_orders_amount", "amount > 0"));
         });
         modelBuilder.Entity<CashEntry>().ToTable(t => t.HasCheckConstraint("ck_cash_entries_amount", "amount > 0"));
@@ -66,6 +66,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentBusine
     private void ConfigureOwned<T>(ModelBuilder modelBuilder) where T : class, IBusinessOwned
     {
         modelBuilder.Entity<T>().HasQueryFilter(e => e.BusinessId == CurrentBusinessId);
-        modelBuilder.Entity<T>().HasOne<Business>().WithMany().HasForeignKey(e => e.BusinessId);
+        modelBuilder.Entity<T>().HasOne<Business>().WithMany().HasForeignKey(e => e.BusinessId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
