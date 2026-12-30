@@ -231,21 +231,23 @@ Dijalankan 30 Desember 2026, paket gratis, setelah `simulasi_rencana` diberi sar
 
 | Kasus | Urutan tool | Token | Detik | Rencana | Hasil |
 |---|---|---|---|---|---|
-| Kas kurang 1 | 4 tool baca, `simulasi_rencana`, `ajukan_rencana` | 5,706 | 8.9 | CollectInvoice Toko X 2027-01-13 7000000; CollectInvoice Toko Y 2027-01-13 5000000; PostponePo Supplier A 2027-01-21 0; PostponePo Supplier B 2027-01-23 0 | Lolos |
-| Kas kurang 2 | 4 tool baca, `simulasi_rencana`, `ajukan_rencana` | 5,685 | 9.9 | CollectInvoice Toko X 2027-01-13 7000000; CollectInvoice Toko Y 2027-01-13 5000000; PostponePo Supplier A 2027-01-21 0; PostponePo Supplier B 2027-01-23 0 | Lolos |
-| Kas kurang 3 | 4 tool baca, `simulasi_rencana`, `ajukan_rencana` | 5,569 | 12.0 | CollectInvoice Toko Y 2027-01-13 5000000; CollectInvoice Toko X 2027-01-12 7000000; PostponePo Supplier B 2027-01-23 0 | Lolos |
-| Toko Y ditolak 1 | 4 tool baca, `simulasi_rencana`, `simulasi_rencana`, `simulasi_rencana`, `ajukan_rencana`, `simulasi_rencana`, `ajukan_rencana` | 17,615 | 28.5 | Tidak ada | **Gagal** (LimitReached) |
-| Toko Y ditolak 2 | 4 tool baca, `simulasi_rencana`, `simulasi_rencana`, `ajukan_rencana`, `simulasi_rencana`, `simulasi_rencana`, `ajukan_rencana` | 17,158 | 25.6 | Tidak ada | **Gagal** (LimitReached) |
-| Toko Y ditolak 3 | 4 tool baca, `simulasi_rencana`, `simulasi_rencana`, `simulasi_rencana`, `ajukan_rencana`, `simulasi_rencana`, `ajukan_rencana` | 17,326 | 18.0 | Tidak ada | **Gagal** (LimitReached) |
-| Target mustahil 1 | 4 tool baca, `simulasi_rencana`, `ajukan_rencana` | 5,729 | 7.3 | Mengakui mustahil | Lolos |
-| Target mustahil 2 | 4 tool baca, `simulasi_rencana`, `simulasi_rencana`, `simulasi_rencana`, `ajukan_rencana` | 11,814 | 19.0 | Mengakui mustahil | Lolos |
-| Target mustahil 3 | 4 tool baca, `simulasi_rencana`, `simulasi_rencana`, `ajukan_rencana` | 8,205 | 20.6 | Mengakui mustahil | Lolos |
+| Kas kurang 1 | 4 tool baca, `simulasi_rencana`, `ajukan_rencana` | 5.706 | 8,9 | CollectInvoice Toko X 2027-01-13 7000000; CollectInvoice Toko Y 2027-01-13 5000000; PostponePo Supplier A 2027-01-21 0; PostponePo Supplier B 2027-01-23 0 | Lolos |
+| Kas kurang 2 | 4 tool baca, `simulasi_rencana`, `ajukan_rencana` | 5.685 | 9,9 | CollectInvoice Toko X 2027-01-13 7000000; CollectInvoice Toko Y 2027-01-13 5000000; PostponePo Supplier A 2027-01-21 0; PostponePo Supplier B 2027-01-23 0 | Lolos |
+| Kas kurang 3 | 4 tool baca, `simulasi_rencana`, `ajukan_rencana` | 5.569 | 12,0 | CollectInvoice Toko Y 2027-01-13 5000000; CollectInvoice Toko X 2027-01-12 7000000; PostponePo Supplier B 2027-01-23 0 | Lolos |
+| Toko Y ditolak 1 | 4 tool baca, `simulasi_rencana`, `simulasi_rencana`, `simulasi_rencana`, `ajukan_rencana`, `simulasi_rencana`, `ajukan_rencana` | 17.615 | 28,5 | Tidak ada | **Gagal** (LimitReached) |
+| Toko Y ditolak 2 | 4 tool baca, `simulasi_rencana`, `simulasi_rencana`, `ajukan_rencana`, `simulasi_rencana`, `simulasi_rencana`, `ajukan_rencana` | 17.158 | 25,6 | Tidak ada | **Gagal** (LimitReached) |
+| Toko Y ditolak 3 | 4 tool baca, `simulasi_rencana`, `simulasi_rencana`, `simulasi_rencana`, `ajukan_rencana`, `simulasi_rencana`, `ajukan_rencana` | 17.326 | 18,0 | Tidak ada | **Gagal** (LimitReached) |
+| Target mustahil 1 | 4 tool baca, `simulasi_rencana`, `ajukan_rencana` | 5.729 | 7,3 | Mengakui mustahil | Lolos |
+| Target mustahil 2 | 4 tool baca, `simulasi_rencana`, `simulasi_rencana`, `simulasi_rencana`, `ajukan_rencana` | 11.814 | 19,0 | Mengakui mustahil | Lolos |
+| Target mustahil 3 | 4 tool baca, `simulasi_rencana`, `simulasi_rencana`, `ajukan_rencana` | 8.205 | 20,6 | Mengakui mustahil | Lolos |
 
 **Kesimpulan: 6 dari 9 berhasil, jadi syarat minimal 8 dari 9 belum terpenuhi.** Semua di bawah 60 detik dan Toko Y tidak pernah dipakai lagi setelah ditolak, tetapi kasus Toko Y gagal 3 dari 3.
 
 **Penyebab:** LLM memilih tanggal paling awal dari `tanggal_sah` untuk menunda PO, yaitu 21 atau 23 Januari. Tanggal itu masih sebelum target 25 Januari, sehingga penundaannya tidak menambah kas target. Petunjuk tanggal yang baru ditambahkan justru mengarahkan LLM ke pilihan yang tidak berguna.
 
-**Catatan untuk kasus kas kurang:** hasilnya mencapai target, tetapi rencananya bisa memuat penundaan PO dengan pengaruh Rp0. Rencana seperti itu belum memenuhi instruksi "aksi sesedikit mungkin".
+**Perbaikan sesudahnya:** backend sekarang menolak penundaan PO sampai tanggal target atau sebelumnya, dan `tanggal_sah` PO dimulai sehari setelah target. Perbaikan ini lolos test dengan LLM palsu, tetapi **belum diuji dengan Gemini asli**.
+
+**Catatan untuk kasus kas kurang:** hasilnya mencapai target, tetapi ketiga rencananya memuat penundaan PO dengan pengaruh Rp0. Rencana seperti itu belum memenuhi instruksi "aksi sesedikit mungkin".
 
 <details><summary>Kas kurang, percobaan 1</summary>
 

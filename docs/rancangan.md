@@ -91,6 +91,7 @@ Batasnya: hanya nama yang ada di database yang dikenali. Singkatan, salah ketik,
 ## Penolakan dan aturan
 
 - Aksi yang ditolak otomatis dilarang untuk target kas yang sama, walaupun aturannya tidak dikonfirmasi.
+- PO hanya boleh ditunda atau dilunasi setelah tanggal target, karena tanggal yang lebih awal tidak menambah kas target.
 - Aturan yang dikonfirmasi pemilik juga berlaku untuk target berikutnya, sampai masa berlakunya habis.
 
 ## Skema database

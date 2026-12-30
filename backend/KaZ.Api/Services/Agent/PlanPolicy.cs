@@ -22,6 +22,10 @@ public static class PlanPolicy
             return new CashResult(null, "Aksi sudah ditolak pemilik untuk target ini.");
         if (actions.Any(a => a is not null && ViolatesRule(context, a)))
             return new CashResult(null, "Aksi melanggar aturan pemilik yang masih berlaku.");
+        // Penundaan yang jatuh tempo lagi sebelum target hanya merepotkan supplier tanpa menambah kas target.
+        var target = context.Cash.Goal.TargetDate;
+        if (actions.Any(a => a is not null && a.Type != PlanActionType.CollectInvoice && a.Date <= target))
+            return new CashResult(null, $"PO harus ditunda atau dilunasi setelah tanggal target {target:yyyy-MM-dd}, supaya kas target bertambah.");
         return CashEngine.Simulate(context.Cash, actions);
     }
 

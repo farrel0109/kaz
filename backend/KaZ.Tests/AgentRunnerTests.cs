@@ -403,10 +403,25 @@ public class AgentRunnerTests
         var po = context.Cash.PurchaseOrders.Single(p => p.Amount == 6_000_000m).Id;
         var end = new DateOnly(2027, 2, 24);
 
-        Assert.Equal((new DateOnly(2027, 1, 23), end), PlanPolicy.ValidDates(context, po));
+        Assert.Equal((new DateOnly(2027, 1, 26), end), PlanPolicy.ValidDates(context, po));
         Assert.Equal((new DateOnly(2027, 2, 1), end), PlanPolicy.ValidDates(context, tokoY));
         Assert.Null(PlanPolicy.ValidDates(
             context with { Rejected = new HashSet<RejectedAction> { new(PlanActionType.CollectInvoice, tokoY) } }, tokoY));
+    }
+
+    [Theory]
+    [InlineData("2027-01-23", false)]
+    [InlineData("2027-01-25", false)]
+    [InlineData("2027-01-26", true)]
+    public void Penundaan_po_harus_melewati_tanggal_target(string date, bool isAccepted)
+    {
+        var context = AgentTestData.Context();
+        var po = context.Cash.PurchaseOrders.Single(p => p.Amount == 6_000_000m).Id;
+
+        var result = PlanPolicy.Evaluate(context,
+            [new() { Type = PlanActionType.PostponePo, TargetId = po, Date = DateOnly.Parse(date) }]);
+
+        Assert.Equal(isAccepted, result.Projection is not null);
     }
 
     private static string Spaced(string json) => json.Replace("\":", "\": ").Replace(":  ", ": ");

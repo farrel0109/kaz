@@ -18,4 +18,4 @@ Setiap bantuan AI dicatat di sini. Kolom peninjau diisi oleh anggota tim yang me
 | 30 Desember 2026 | Claude | Memperbaiki agen: larangan aksi yang sudah ditolak, penyamaran potongan nama, dan waktu tunggu batas pemakaian Gemini, beserta test-nya | |
 | 30 Desember 2026 | Claude | Menjalankan tiga uji agen dengan Gemini asli dan menulis docs/uji-agen.md. Ketiganya gagal karena layanan Gemini timeout atau menjawab 503 | |
 | 30 Desember 2026 | Claude | Menambah batas waktu total, model cadangan, dan catatan model per langkah, lalu menguji pilihan model dan tiga kasus dengan Gemini asli. Dua dari tiga kasus lolos | |
-| 30 Desember 2026 | Claude | Menambah saran dan batas akhir pada simulasi, memilih model cadangan, lalu menjalankan 9 percobaan Gemini asli. Enam dari sembilan berhasil, kasus Toko Y gagal | |
+| 30 Desember 2026 | Claude | Menambah saran dan batas akhir pada simulasi, memilih model cadangan, lalu menjalankan 9 percobaan Gemini asli. Enam dari sembilan berhasil, kasus Toko Y gagal. Sesudahnya tinjauan kode menemukan dan memperbaiki penyebabnya, belum diuji ulang | |

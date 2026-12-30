@@ -131,7 +131,11 @@ public sealed class AgentTools(AgentContext context)
 
     private ToolOutcome Simulate(JsonElement arguments)
     {
-        if (!TryReadActions(arguments, out var actions, out var error)) return error;
+        if (!TryReadActions(arguments, out var actions, out var error))
+        {
+            error.Output["memenuhi_target"] = false;
+            return error;
+        }
         var result = PlanPolicy.Evaluate(context, actions);
         var outcome = result.Projection is { } projection
             ? new ToolOutcome(Describe(projection))
@@ -165,7 +169,7 @@ public sealed class AgentTools(AgentContext context)
         {
             var best = PlanPolicy.BestCase(context);
             return best.TargetMet
-                ? Error("Target masih bisa dicapai dengan kombinasi aksi lain.", "Cari kombinasi lain dengan simulasi_rencana.")
+                ? Error("Target masih bisa dicapai dengan kombinasi aksi lain.", "Jangan mengaku mustahil. Coba aksi atau tanggal lain yang belum dicoba.")
                 : Accept([], best, explanation, infeasible: true);
         }
 
