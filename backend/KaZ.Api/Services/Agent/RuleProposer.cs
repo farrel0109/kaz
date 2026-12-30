@@ -12,6 +12,7 @@ public sealed record RuleProposal(OwnerRuleType RuleType, DateOnly ValidUntil, s
 public sealed class RuleProposer(ILlmClient llm)
 {
     private const string ToolName = "usulkan_aturan";
+    public TimeSpan MaxDuration { get; init; } = TimeSpan.FromMinutes(3);
     private static readonly JsonSerializerOptions Readable = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private const string SystemInstruction = """
@@ -64,10 +65,13 @@ public sealed class RuleProposer(ILlmClient llm)
         RuleProposal proposal;
         JsonObject output;
         var tokens = 0;
+        string? model = null;
+        using var budget = new TimeBudget(MaxDuration, cancellationToken);
         try
         {
             var response = await llm.SendAsync(
-                SystemInstruction, [new UserMessage(input.ToJsonString(Readable))], [tool], cancellationToken);
+                SystemInstruction, [new UserMessage(input.ToJsonString(Readable))], [tool], budget);
+            model = response.Model;
             tokens = response.TokenCount;
             proposal = Read(response, allowed, context.Today, reason) ?? fallback;
             output = new JsonObject { ["jenis"] = Code(proposal.RuleType), ["berlaku_sampai"] = Iso(proposal.ValidUntil), ["dari_llm"] = proposal.FromLlm };
@@ -75,11 +79,17 @@ public sealed class RuleProposer(ILlmClient llm)
         catch (LlmException exception)
         {
             proposal = fallback;
+            model = exception.Model;
             output = new JsonObject { ["masalah"] = exception.Message, ["dari_llm"] = false };
+        }
+        catch (OperationCanceledException) when (budget.IsExpired)
+        {
+            proposal = fallback;
+            output = new JsonObject { ["masalah"] = "Batas waktu habis.", ["dari_llm"] = false };
         }
 
         return (proposal, new StepRecord(
-            ToolName, input.ToJsonString(Readable), output.ToJsonString(Readable), (int)clock.ElapsedMilliseconds, tokens));
+            ToolName, input.ToJsonString(Readable), output.ToJsonString(Readable), (int)clock.ElapsedMilliseconds, tokens, model));
     }
 
     private static RuleProposal? Read(LlmResponse response, IReadOnlyList<OwnerRuleType> allowed, DateOnly today, string reason)

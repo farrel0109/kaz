@@ -12,10 +12,12 @@ public record PlanResponse(
     Guid Id, int Version, PlanStatus Status, decimal ProjectedCash, string Explanation,
     IReadOnlyList<PlanActionResponse> Actions);
 
-public record AgentRunResultResponse(Guid RunId, AgentRunStatus Status, string Message, PlanResponse? Plan);
+/// <summary>CanRetry true berarti pemilik bisa langsung menjalankan agen lagi.</summary>
+public record AgentRunResultResponse(
+    Guid RunId, AgentRunStatus Status, string Message, bool CanRetry, PlanResponse? Plan);
 
 public record AgentStepResponse(
-    int StepNo, string ToolName, JsonElement Input, JsonElement Output, int DurationMs, int TokenCount);
+    int StepNo, string ToolName, JsonElement Input, JsonElement Output, int DurationMs, int TokenCount, string? Model);
 
 public record AgentRunResponse(
     Guid Id, AgentRunTrigger Trigger, AgentRunStatus Status, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt,

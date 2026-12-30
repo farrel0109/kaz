@@ -7,11 +7,10 @@ public sealed record LlmTool(string Name, string Description, JsonObject Paramet
 
 public sealed record LlmToolCall(string Id, string Name, JsonElement Arguments);
 
-/// <summary>Steps adalah jawaban mentah penyedia LLM. Harus dikirim balik tanpa diubah, karena berisi thought signature.
-/// Waited adalah waktu menunggu batas pemakaian per menit.</summary>
+/// <summary>Steps adalah jawaban mentah penyedia LLM. Harus dikirim balik tanpa diubah, karena berisi thought signature.</summary>
 public sealed record LlmResponse(
     IReadOnlyList<LlmToolCall> ToolCalls, string Text, int TokenCount, IReadOnlyList<JsonElement> Steps,
-    TimeSpan Waited = default);
+    string? Model = null);
 
 public abstract record LlmMessage;
 public sealed record UserMessage(string Text) : LlmMessage;
@@ -21,9 +20,15 @@ public sealed record ToolResultMessage(string CallId, string ToolName, JsonObjec
 public interface ILlmClient
 {
     /// <exception cref="LlmException">LLM tidak bisa menjawab setelah dicoba ulang.</exception>
+    /// <exception cref="OperationCanceledException">Batas waktu total habis atau pengguna membatalkan.</exception>
     Task<LlmResponse> SendAsync(
         string systemInstruction, IReadOnlyList<LlmMessage> history, IReadOnlyList<LlmTool> tools,
-        CancellationToken cancellationToken);
+        TimeBudget budget);
 }
 
-public sealed class LlmException(string message, Exception? inner = null) : Exception(message, inner);
+/// <param name="canRetry">False jika mencoba lagi tidak akan membantu, misalnya kuota harian habis.</param>
+public sealed class LlmException(string message, string? model = null, bool canRetry = true) : Exception(message)
+{
+    public string? Model { get; } = model;
+    public bool CanRetry { get; } = canRetry;
+}

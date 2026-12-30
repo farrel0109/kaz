@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json.Nodes;
 using KaZ.Api.Services.Agent;
@@ -31,13 +32,20 @@ public class GeminiClientTests
     private static Func<HttpResponseMessage> Reply(HttpStatusCode status, string body = "{}") =>
         () => new HttpResponseMessage(status) { Content = new StringContent(body) };
 
-    private static GeminiClient CreateClient(FakeHandler handler, string? apiKey = "kunci-uji") =>
+    private static readonly GeminiModel Primary = new() { Name = "utama", ThinkingLevel = "minimal" };
+    private static readonly GeminiModel Fallback = new() { Name = "cadangan", ThinkingLevel = "low" };
+
+    private static GeminiClient CreateClient(FakeHandler handler, string? apiKey = "kunci-uji", params GeminiModel[] models) =>
         new(new HttpClient(handler) { BaseAddress = new Uri("https://example.test/") },
-            Options.Create(new GeminiOptions { ApiKey = apiKey, RetryDelay = TimeSpan.Zero, RateLimitDelay = TimeSpan.Zero }),
+            Options.Create(new GeminiOptions { ApiKey = apiKey, Models = models.Length == 0 ? [Primary] : [.. models], RetryDelay = TimeSpan.Zero, RateLimitDelay = TimeSpan.Zero }),
             NullLogger<GeminiClient>.Instance);
 
-    private static Task<LlmResponse> SendAsync(GeminiClient client, params LlmMessage[] history) =>
-        client.SendAsync("sistem", history, [new LlmTool("cari_po", "Cari PO", new JsonObject { ["type"] = "object" })], default);
+    private static async Task<LlmResponse> SendAsync(GeminiClient client, params LlmMessage[] history)
+    {
+        using var budget = new TimeBudget(TimeSpan.FromMinutes(1), default);
+        return await client.SendAsync(
+            "sistem", history, [new LlmTool("cari_po", "Cari PO", new JsonObject { ["type"] = "object" })], budget);
+    }
 
     [Fact]
     public async Task Membaca_pemanggilan_tool_dan_jumlah_token()
@@ -49,7 +57,9 @@ public class GeminiClientTests
         var call = Assert.Single(response.ToolCalls);
         Assert.Equal(("c1", "cari_po"), (call.Id, call.Name));
         Assert.Equal(42, response.TokenCount);
-        Assert.Equal("gemini-3.8-flash", (string?)handler.Bodies[0]["model"]);
+        Assert.Equal("utama", (string?)handler.Bodies[0]["model"]);
+        Assert.Equal("minimal", (string?)handler.Bodies[0]["generation_config"]!["thinking_level"]);
+        Assert.Equal("utama", response.Model);
         Assert.False((bool)handler.Bodies[0]["store"]!);
         Assert.Equal("kunci-uji", handler.Requests[0].Headers.GetValues("x-goog-api-key").Single());
     }
@@ -87,6 +97,7 @@ public class GeminiClientTests
     [Theory]
     [InlineData(HttpStatusCode.TooManyRequests, "{}", 4, "Coba lagi")]
     [InlineData(HttpStatusCode.TooManyRequests, """{"quotaId":"GenerateRequestsPerDayPerProject","retryDelay":"10s"}""", 1, "Kuota harian")]
+    [InlineData(HttpStatusCode.TooManyRequests, "limit: 20 requests per day on Free Tier. Please retry in 3h49m50s", 1, "Kuota harian")]
     [InlineData(HttpStatusCode.TooManyRequests, "Please retry in 3600.5s.", 1, "Coba lagi")]
     [InlineData(HttpStatusCode.OK, """{"steps":[]}""", 3, "kosong")]
     [InlineData(HttpStatusCode.OK, "bukan json", 3, "tidak bisa dibaca")]
@@ -102,14 +113,42 @@ public class GeminiClientTests
     }
 
     [Fact]
-    public async Task Waktu_tunggu_batas_per_menit_mengikuti_google_dan_dilaporkan()
+    public async Task Setelah_dua_kali_ulang_pindah_ke_model_cadangan_dan_tetap_di_sana()
+    {
+        var busy = Reply(HttpStatusCode.ServiceUnavailable);
+        var handler = new FakeHandler(busy, busy, busy, Reply(HttpStatusCode.OK, ToolCall));
+        var client = CreateClient(handler, models: [Primary, Fallback]);
+
+        var first = await SendAsync(client, new UserMessage("halo"));
+        await SendAsync(client, new UserMessage("halo"));
+
+        Assert.Equal("cadangan", first.Model);
+        Assert.Equal(["utama", "utama", "utama", "cadangan", "cadangan"], handler.Bodies.Select(b => (string?)b["model"]));
+        Assert.Equal("low", (string?)handler.Bodies[3]["generation_config"]!["thinking_level"]);
+    }
+
+    [Fact]
+    public async Task Jika_semua_model_gagal_kesalahan_bisa_dicoba_lagi()
+    {
+        var handler = new FakeHandler(Reply(HttpStatusCode.ServiceUnavailable));
+
+        var error = await Assert.ThrowsAsync<LlmException>(
+            () => SendAsync(CreateClient(handler, models: [Primary, Fallback]), new UserMessage("halo")));
+
+        Assert.Equal(6, handler.Bodies.Count);
+        Assert.Equal(("cadangan", true), (error.Model, error.CanRetry));
+    }
+
+    [Fact]
+    public async Task Waktu_tunggu_batas_per_menit_mengikuti_google()
     {
         var handler = new FakeHandler(
             Reply(HttpStatusCode.TooManyRequests, """{"error":{"details":[{"retryDelay": "0.4s"}]}}"""), Reply(HttpStatusCode.OK, ToolCall));
 
-        var response = await SendAsync(CreateClient(handler), new UserMessage("halo"));
+        var clock = Stopwatch.StartNew();
+        await SendAsync(CreateClient(handler), new UserMessage("halo"));
 
-        Assert.Equal(TimeSpan.FromSeconds(1), response.Waited);
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0.9, 5);
     }
 
     [Fact]

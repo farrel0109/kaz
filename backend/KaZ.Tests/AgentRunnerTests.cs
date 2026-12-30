@@ -29,6 +29,7 @@ public class AgentRunnerTests
         Assert.Equal(2, outcome.Draft!.Actions.Count);
         Assert.Equal(["cari_piutang", "ajukan_rencana"], _steps.Select(s => s.ToolName));
         Assert.Equal(200, _steps.Sum(s => s.TokenCount));
+        Assert.All(_steps, s => Assert.Equal("llm-palsu", s.Model));
     }
 
     [Fact]
@@ -193,7 +194,9 @@ public class AgentRunnerTests
         var outcome = await RunAsync(new FakeLlm(Fail("Batas pemakaian tercapai.")), AgentTestData.Context());
 
         Assert.Equal(AgentRunStatus.Failed, outcome.Status);
-        Assert.Equal("Batas pemakaian tercapai.", outcome.Message);
+        Assert.Contains("Batas pemakaian tercapai.", outcome.Message);
+        Assert.Contains("coba lagi", outcome.Message);
+        Assert.True(outcome.CanRetry);
         Assert.Equal("llm_error", Assert.Single(_steps).ToolName);
     }
 
@@ -256,15 +259,19 @@ public class AgentRunnerTests
     private static Task<(RuleProposal Proposal, StepRecord Step)> ProposeAsync(
         FakeLlm llm, AgentContext context, string customerName, string reason)
     {
+        return new RuleProposer(llm).ProposeAsync(context, CollectAction(context, customerName), reason, default);
+    }
+
+    private static PlanAction CollectAction(AgentContext context, string customerName)
+    {
         var customer = context.Customers.Single(c => c.Name == customerName);
-        var action = new PlanAction
+        return new PlanAction
         {
             ActionType = PlanActionType.CollectInvoice,
             TargetId = context.Cash.Invoices.Single(i => i.CustomerId == customer.Id).Id,
             Payload = "{}",
             IdempotencyKey = "uji"
         };
-        return new RuleProposer(llm).ProposeAsync(context, action, reason, default);
     }
 
     [Fact]
@@ -285,5 +292,71 @@ public class AgentRunnerTests
         Assert.Contains(new CodeNames(context).CodeOf(tokoY.Id), _steps[1].Output);
         Assert.Contains("sudah ditolak pemilik", _steps[2].Output);
         Assert.Equal(13_000_000m, PlanPolicy.BestCase(context).AtTarget.Cash);
+    }
+
+    [Fact]
+    public async Task Beberapa_tool_baca_dijalankan_dalam_satu_giliran()
+    {
+        string[] names = ["proyeksi_kas", "cari_piutang", "cari_po", "baca_aturan_pemilik"];
+        var empty = JsonSerializer.SerializeToElement(new { });
+        var llm = new FakeLlm(
+            _ => new LlmResponse([.. names.Select(n => new LlmToolCall(n, n, empty))], "", 100, []),
+            Submit("Tagih keduanya.", ("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23")));
+
+        var outcome = await RunAsync(llm, AgentTestData.Context());
+
+        Assert.Equal(AgentRunStatus.Completed, outcome.Status);
+        Assert.Equal(2, llm.Sent.Count);
+        Assert.Equal([.. names, "ajukan_rencana"], _steps.Select(s => s.ToolName));
+    }
+
+    [Fact]
+    public async Task Batas_total_memotong_panggilan_llm_dan_langkah_yang_selesai_tetap_ada()
+    {
+        var runner = new AgentRunner(new HangingLlm(new FakeLlm(Call("cari_piutang")))) { MaxDuration = TimeSpan.FromMilliseconds(300) };
+
+        var outcome = await runner.RunAsync(AgentTestData.Context(), AgentRunTrigger.Manual, step =>
+        {
+            _steps.Add(step);
+            return Task.CompletedTask;
+        }, default).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal((AgentRunStatus.Failed, true), (outcome.Status, outcome.CanRetry));
+        Assert.Equal(["cari_piutang", "llm_error"], _steps.Select(s => s.ToolName));
+        Assert.Contains("sudah tersimpan: 1", outcome.Message);
+    }
+
+    [Fact]
+    public async Task Batas_total_juga_berlaku_untuk_usulan_aturan()
+    {
+        var context = AgentTestData.Context();
+        var proposer = new RuleProposer(new HangingLlm()) { MaxDuration = TimeSpan.FromMilliseconds(200) };
+
+        var (proposal, step) = await proposer.ProposeAsync(context, CollectAction(context, "Toko Y"), "jangan", default)
+            .WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.False(proposal.FromLlm);
+        Assert.Contains("Batas waktu", step.Output);
+    }
+
+    [Fact]
+    public async Task Pembatalan_oleh_pengguna_tidak_dianggap_batas_waktu()
+    {
+        using var request = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new AgentRunner(new HangingLlm())
+            .RunAsync(AgentTestData.Context(), AgentRunTrigger.Manual, _ => Task.CompletedTask, request.Token));
+    }
+
+    [Fact]
+    public async Task Menunggu_429_tidak_mengurangi_batas_waktu()
+    {
+        using var budget = new TimeBudget(TimeSpan.FromMilliseconds(400), default);
+
+        Assert.True(await budget.TryWaitAsync(TimeSpan.FromMilliseconds(700)));
+        Assert.False(budget.IsExpired);
+        Assert.False(await budget.TryWaitAsync(TimeSpan.FromMinutes(6)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.Delay(TimeSpan.FromSeconds(10), budget.Token));
+        Assert.True(budget.IsExpired);
     }
 }

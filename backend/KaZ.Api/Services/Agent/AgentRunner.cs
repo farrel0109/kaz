@@ -6,21 +6,22 @@ using KaZ.Api.Models;
 
 namespace KaZ.Api.Services.Agent;
 
-public sealed record StepRecord(string ToolName, string Input, string Output, int DurationMs, int TokenCount);
+public sealed record StepRecord(string ToolName, string Input, string Output, int DurationMs, int TokenCount, string? Model);
 
-public sealed record AgentOutcome(AgentRunStatus Status, PlanDraft? Draft, string Message);
+public sealed record AgentOutcome(AgentRunStatus Status, PlanDraft? Draft, string Message, bool CanRetry = false);
 
 /// <summary>Putaran agen: LLM memilih tool, kode menjalankannya, sampai ada draf rencana atau batas tercapai.</summary>
 public sealed class AgentRunner(ILlmClient llm)
 {
     public const int MaxToolCalls = 10;
-    private static readonly TimeSpan MaxDuration = TimeSpan.FromMinutes(3);
-    private static readonly TimeSpan MaxWaiting = TimeSpan.FromMinutes(5);
     private static readonly JsonSerializerOptions Readable = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    public TimeSpan MaxDuration { get; init; } = TimeSpan.FromMinutes(3);
 
     private const string SystemInstruction = """
         Kamu agen kas untuk pemilik grosir kecil. Tugasmu menyusun rencana supaya kas pada tanggal target tidak di bawah batas minimum.
         Pilih sendiri tool dan urutannya. Kamu punya paling banyak 10 pemanggilan tool, jadi hemat.
+        Jika butuh beberapa tool baca, panggil semuanya sekaligus dalam satu giliran.
         Semua angka berasal dari tool. Jangan menghitung atau menebak angka kas sendiri.
         Pakai aksi sesedikit mungkin, patuhi aturan pemilik, dan perkirakan tanggal bayar invoice secara wajar dari riwayat telat.
         Utamakan melindungi PO barang terlaris yang stoknya hampir habis. Hindari rencana yang membuat kas negatif setelah target jika ada pilihan lain.
@@ -33,37 +34,33 @@ public sealed class AgentRunner(ILlmClient llm)
     {
         var tools = new AgentTools(context);
         List<LlmMessage> history = [new UserMessage(Instruction(context, trigger, tools))];
-        var total = Stopwatch.StartNew();
-        var waited = TimeSpan.Zero;
+        using var budget = new TimeBudget(MaxDuration, cancellationToken);
         var toolCalls = 0;
         var reminded = false;
 
         while (toolCalls < MaxToolCalls)
         {
-            // LLM yang lambat tidak boleh menahan pemilik dan mengunci target terlalu lama.
-            // Waktu menunggu batas per menit dihitung terpisah.
-            if (total.Elapsed - waited > MaxDuration || waited > MaxWaiting)
-                return new AgentOutcome(AgentRunStatus.Failed, null, "Agen terlalu lama menjawab. Coba lagi nanti.");
-
             var clock = Stopwatch.StartNew();
             LlmResponse response;
             try
             {
-                response = await llm.SendAsync(SystemInstruction, history, AgentTools.Definitions, cancellationToken);
+                response = await llm.SendAsync(SystemInstruction, history, AgentTools.Definitions, budget);
             }
             catch (LlmException exception)
             {
-                await onStep(new StepRecord("llm_error", "{}", ToJson(new JsonObject { ["masalah"] = exception.Message }), Elapsed(clock), 0));
-                return new AgentOutcome(AgentRunStatus.Failed, null, exception.Message);
+                return await FailAsync(exception);
+            }
+            catch (OperationCanceledException) when (budget.IsExpired)
+            {
+                return await FailAsync(new LlmException($"Batas waktu {MaxDuration.TotalMinutes:0} menit habis."));
             }
 
-            waited += response.Waited;
             history.Add(new ModelMessage(response.Steps));
             if (response.ToolCalls.Count == 0)
             {
                 await onStep(new StepRecord(
-                    "jawaban_teks", "{}", ToJson(new JsonObject { ["teks"] = response.Text }), Elapsed(clock), response.TokenCount));
-                if (reminded) return new AgentOutcome(AgentRunStatus.Failed, null, "Agen berhenti tanpa mengajukan rencana.");
+                    "jawaban_teks", "{}", ToJson(new JsonObject { ["teks"] = response.Text }), Elapsed(clock), response.TokenCount, response.Model));
+                if (reminded) return new AgentOutcome(AgentRunStatus.Failed, null, "Agen berhenti tanpa mengajukan rencana.", CanRetry: true);
 
                 reminded = true;
                 history.Add(new UserMessage("Jawaban teks tidak disimpan. Selesaikan dengan memanggil ajukan_rencana."));
@@ -79,7 +76,7 @@ public sealed class AgentRunner(ILlmClient llm)
 
                 var outcome = tools.Execute(call.Name, call.Arguments);
                 var input = call.Arguments.ValueKind == JsonValueKind.Undefined ? "{}" : call.Arguments.GetRawText();
-                await onStep(new StepRecord(call.Name, input, ToJson(outcome.Output), Elapsed(clock), tokens));
+                await onStep(new StepRecord(call.Name, input, ToJson(outcome.Output), Elapsed(clock), tokens, response.Model));
                 if (outcome.Draft is { } draft)
                 {
                     return new AgentOutcome(
@@ -90,10 +87,19 @@ public sealed class AgentRunner(ILlmClient llm)
                 tokens = 0;
                 clock.Restart();
             }
+
+            async Task<AgentOutcome> FailAsync(LlmException error)
+            {
+                await onStep(new StepRecord("llm_error", "{}",
+                    ToJson(new JsonObject { ["masalah"] = error.Message }), Elapsed(clock), 0, error.Model));
+                return new AgentOutcome(AgentRunStatus.Failed, null,
+                    $"Rencana belum dibuat. {error.Message} Langkah yang selesai sudah tersimpan: {toolCalls}."
+                    + (error.CanRetry ? " Silakan coba lagi." : ""), error.CanRetry);
+            }
         }
 
         return new AgentOutcome(AgentRunStatus.LimitReached, null,
-            $"Agen berhenti setelah {MaxToolCalls} pemanggilan tool tanpa rencana yang lolos.");
+            $"Agen berhenti setelah {MaxToolCalls} pemanggilan tool tanpa rencana yang lolos.", CanRetry: true);
     }
 
     private static string Instruction(AgentContext context, AgentRunTrigger trigger, AgentTools tools)

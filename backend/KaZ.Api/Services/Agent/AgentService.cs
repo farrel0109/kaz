@@ -35,16 +35,17 @@ public class AgentService(AgentRepository repository, AgentRunner runner, RulePr
             var outcome = await runner.RunAsync(
                 context, trigger, step => repository.AddStepAsync(run, ++stepNo, step, cancellationToken), cancellationToken);
 
-            if (outcome.Draft is not { } draft) return await FinishAsync(run, outcome.Status, outcome.Message);
+            if (outcome.Draft is not { } draft) return await FinishAsync(run, outcome);
 
             // Data bisa berubah selama agen berjalan, jadi hasilnya dihitung ulang dari database sebelum disimpan.
             var current = await repository.GetContextAsync(cancellationToken);
             if (current is null || !IsStillValid(current, draft))
-                return await FinishAsync(run, AgentRunStatus.Failed, "Data berubah saat agen berjalan. Jalankan agen lagi.");
+                return await FinishAsync(run, new AgentOutcome(
+                    AgentRunStatus.Failed, null, "Data berubah saat agen berjalan. Jalankan agen lagi.", CanRetry: true));
 
             var (plan, actions) = CreatePlan(current, draft);
             await repository.SavePlanAsync(run, plan, actions, outcome.Status, cancellationToken);
-            return new(new AgentRunResultResponse(run.Id, outcome.Status, outcome.Message, ToResponse(plan, actions, current)));
+            return new(new AgentRunResultResponse(run.Id, outcome.Status, outcome.Message, outcome.CanRetry, ToResponse(plan, actions, current)));
         }
         catch
         {
@@ -136,13 +137,13 @@ public class AgentService(AgentRepository repository, AgentRunner runner, RulePr
             run.Id, run.Trigger, run.Status, run.StartedAt, run.FinishedAt, steps.Sum(s => s.TokenCount),
             steps.ConvertAll(s => new AgentStepResponse(
                 s.StepNo, s.ToolName, JsonSerializer.Deserialize<JsonElement>(s.Input),
-                JsonSerializer.Deserialize<JsonElement>(s.Output), s.DurationMs, s.TokenCount)));
+                JsonSerializer.Deserialize<JsonElement>(s.Output), s.DurationMs, s.TokenCount, s.Model)));
     }
 
-    private async Task<ServiceResult<AgentRunResultResponse>> FinishAsync(AgentRun run, AgentRunStatus status, string message)
+    private async Task<ServiceResult<AgentRunResultResponse>> FinishAsync(AgentRun run, AgentOutcome outcome)
     {
-        await repository.FinishRunAsync(run, status);
-        return new(new AgentRunResultResponse(run.Id, status, message, null));
+        await repository.FinishRunAsync(run, outcome.Status);
+        return new(new AgentRunResultResponse(run.Id, outcome.Status, outcome.Message, outcome.CanRetry, null));
     }
 
     private static bool IsStillValid(AgentContext current, PlanDraft draft)

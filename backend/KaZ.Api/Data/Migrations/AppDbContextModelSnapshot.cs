@@ -94,6 +94,10 @@ namespace KaZ.Api.Data.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("input");
 
+                    b.Property<string>("Model")
+                        .HasColumnType("text")
+                        .HasColumnName("model");
+
                     b.Property<string>("Output")
                         .IsRequired()
                         .HasColumnType("jsonb")

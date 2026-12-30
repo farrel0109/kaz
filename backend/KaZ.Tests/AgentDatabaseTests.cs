@@ -27,7 +27,7 @@ public sealed class DatabaseTheoryAttribute : TheoryAttribute
 internal static class TestDatabase
 {
     public static readonly IConfiguration Configuration =
-        new ConfigurationBuilder().AddUserSecrets<AppDbContext>(optional: true).AddEnvironmentVariables().Build();
+        new ConfigurationBuilder().AddJsonFile(Path.Combine(AppContext.BaseDirectory, "appsettings.json")).AddUserSecrets<AppDbContext>(optional: true).AddEnvironmentVariables().Build();
 
     public static readonly string? ConnectionString = Configuration.GetConnectionString("Default") is { } value
         ? new NpgsqlConnectionStringBuilder(value) { Database = "kaz_test" }.ConnectionString
@@ -115,6 +115,7 @@ public class AgentDatabaseTests
         var log = await WithServiceAsync(business, new FakeLlm(), s => s.GetRunAsync(second.Value.RunId, default));
         Assert.Equal(["cari_piutang", "ajukan_rencana", "cari_po", "ajukan_rencana"], log!.Steps.Select(s => s.ToolName));
         Assert.Equal(400, log.TotalTokens);
+        Assert.All(log.Steps, s => Assert.Equal("llm-palsu", s.Model));
     }
 
     [DatabaseFact]

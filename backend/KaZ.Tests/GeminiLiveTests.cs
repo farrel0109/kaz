@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using KaZ.Api.Contracts;
 using KaZ.Api.Data;
 using KaZ.Api.Models;
@@ -28,7 +29,9 @@ public class GeminiLiveTests(ITestOutputHelper output)
         await using var db = TestDatabase.Create(business);
         var service = TestDatabase.Service(db, CreateGemini());
 
+        var clock = Stopwatch.StartNew();
         var first = (await service.RunAsync(AgentRunTrigger.Manual, default)).Value!;
+        var firstDuration = clock.Elapsed;
         await PrintAsync("Kas kurang", service, first);
         var tokoY = first.Plan?.Actions.FirstOrDefault(a => a.TargetName == "Toko Y");
         if (tokoY is null)
@@ -37,40 +40,29 @@ public class GeminiLiveTests(ITestOutputHelper output)
             return;
         }
         await RejectTokoYAsync(db, service, tokoY.Id);
-    }
-
-    /// <summary>Versi 1 dibuat LLM palsu, supaya penolakan bisa diuji dengan satu kali jalan Gemini asli.</summary>
-    [GeminiLiveFact]
-    public async Task Toko_y_ditolak_dengan_versi_1_dari_llm_palsu()
-    {
-        var business = await TestDatabase.CreateBusinessAsync();
-        await using var db = TestDatabase.Create(business);
-        var first = (await TestDatabase.Service(db, new FakeLlm(
-            FakeLlm.Call("cari_piutang"),
-            FakeLlm.Submit("Tagih keduanya.", ("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23"))))
-            .RunAsync(AgentRunTrigger.Manual, default)).Value!;
-
-        await RejectTokoYAsync(
-            db, TestDatabase.Service(db, CreateGemini()), first.Plan!.Actions.Single(a => a.TargetName == "Toko Y").Id);
+        AssertFast(firstDuration);
     }
 
     private async Task RejectTokoYAsync(AppDbContext db, AgentService service, Guid actionId)
     {
+        var clock = Stopwatch.StartNew();
         var proposal = (await service.RejectAsync(actionId, "Toko Y pelanggan lama, jangan ditagih dulu sampai akhir bulan", default)).Value!;
         var proposalRun = await db.AgentRuns.SingleAsync(r => r.Trigger == AgentRunTrigger.RuleProposal);
         var proposalStep = (await service.GetRunAsync(proposalRun.Id, default))!.Steps.Single();
-        output.WriteLine($"== Usulan aturan: {proposalRun.Status}, {proposalStep.TokenCount} token, {proposalStep.DurationMs} ms");
+        output.WriteLine($"== Usulan aturan: {proposalRun.Status}, {proposalStep.TokenCount} token, {proposalStep.DurationMs} ms, {proposalStep.Model}");
         output.WriteLine($"1. {proposalStep.ToolName} {proposalStep.Input} => {proposalStep.Output}");
-        output.WriteLine($"Sesudah usulan aturan: {_gemini!.Calls} panggilan LLM");
         output.WriteLine($"Usulan aturan: {proposal.RuleType} sampai {proposal.ValidUntil:yyyy-MM-dd}, dari LLM: {proposal.FromLlm}");
         var second = (await service.ConfirmRuleAsync(actionId, new ConfirmRuleRequest
         {
             RuleType = proposal.RuleType, ValidUntil = proposal.ValidUntil, Reason = proposal.Reason
         }, default)).Value!;
+        var duration = clock.Elapsed;
         await PrintAsync("Toko Y ditolak", service, second);
 
         Assert.Equal(AgentRunStatus.Completed, second.Status);
         Assert.DoesNotContain(second.Plan!.Actions, a => a.TargetName == "Toko Y");
+        Assert.True(proposal.FromLlm);
+        AssertFast(duration);
     }
 
     [GeminiLiveFact]
@@ -81,45 +73,32 @@ public class GeminiLiveTests(ITestOutputHelper output)
         await using var db = TestDatabase.Create(business);
         var service = TestDatabase.Service(db, CreateGemini());
 
+        var clock = Stopwatch.StartNew();
         var result = (await service.RunAsync(AgentRunTrigger.Manual, default)).Value!;
+        var duration = clock.Elapsed;
         await PrintAsync("Target mustahil", service, result);
 
         Assert.Equal(AgentRunStatus.Infeasible, result.Status);
+        AssertFast(duration);
     }
 
-    private WaitCounter CreateGemini()
+    private void AssertFast(TimeSpan duration)
     {
-        var options = TestDatabase.Configuration.GetSection("Gemini").Get<GeminiOptions>() ?? new GeminiOptions();
-        var logger = LoggerFactory.Create(b => b.AddConsole()).CreateLogger<GeminiClient>();
-        return _gemini = new WaitCounter(new GeminiClient(
-            new HttpClient { BaseAddress = new Uri("https://generativelanguage.googleapis.com/") }, Options.Create(options), logger));
+        output.WriteLine($"Lama proses: {duration.TotalSeconds:0.0} detik");
+        Assert.True(duration < TimeSpan.FromSeconds(60), "Kasus harus selesai di bawah 60 detik.");
     }
 
-    private WaitCounter? _gemini;
-
-    /// <summary>Menghitung waktu menunggu batas per menit, supaya lama proses agen bisa dilaporkan terpisah.</summary>
-    private sealed class WaitCounter(ILlmClient inner) : ILlmClient
-    {
-        public TimeSpan Waited { get; private set; }
-        public int Calls { get; private set; }
-
-        public async Task<LlmResponse> SendAsync(
-            string systemInstruction, IReadOnlyList<LlmMessage> history, IReadOnlyList<LlmTool> tools, CancellationToken cancellationToken)
-        {
-            Calls++;
-            var response = await inner.SendAsync(systemInstruction, history, tools, cancellationToken);
-            Waited += response.Waited;
-            return response;
-        }
-    }
+    private static GeminiClient CreateGemini() => new(
+        new HttpClient { BaseAddress = new Uri("https://generativelanguage.googleapis.com/") },
+        Options.Create(TestDatabase.Configuration.GetSection("Gemini").Get<GeminiOptions>()!),
+        LoggerFactory.Create(b => b.AddConsole()).CreateLogger<GeminiClient>());
 
     private async Task PrintAsync(string scenario, AgentService service, AgentRunResultResponse result)
     {
         var log = (await service.GetRunAsync(result.RunId, default))!;
-        output.WriteLine($"== {scenario}: {result.Status}, {log.TotalTokens} token, {log.Steps.Sum(s => s.DurationMs)} ms; "
-            + $"sejauh ini {_gemini!.Calls} panggilan LLM, menunggu 429 {_gemini.Waited.TotalSeconds} detik");
+        output.WriteLine($"== {scenario}: {result.Status}, {log.TotalTokens} token, {log.Steps.Sum(s => s.DurationMs)} ms");
         foreach (var step in log.Steps)
-            output.WriteLine($"{step.StepNo}. [{step.DurationMs} ms, {step.TokenCount} token] {step.ToolName} {step.Input} => {step.Output}");
+            output.WriteLine($"{step.StepNo}. [{step.DurationMs} ms, {step.TokenCount} token, {step.Model}] {step.ToolName} {step.Input} => {step.Output}");
         output.WriteLine(result.Message);
         foreach (var action in result.Plan?.Actions ?? [])
             output.WriteLine($"- {action.Type} {action.TargetName} {action.Date:yyyy-MM-dd} {action.CashImpact}");

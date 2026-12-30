@@ -14,7 +14,7 @@ internal sealed class FakeLlm(params Func<IReadOnlyList<LlmMessage>, LlmResponse
     public List<string> Sent { get; } = [];
 
     public Task<LlmResponse> SendAsync(
-        string systemInstruction, IReadOnlyList<LlmMessage> history, IReadOnlyList<LlmTool> tools, CancellationToken cancellationToken)
+        string systemInstruction, IReadOnlyList<LlmMessage> history, IReadOnlyList<LlmTool> tools, TimeBudget budget)
     {
         Sent.Add(systemInstruction + string.Concat(history.Select(m => m switch
         {
@@ -22,7 +22,7 @@ internal sealed class FakeLlm(params Func<IReadOnlyList<LlmMessage>, LlmResponse
             ToolResultMessage tool => tool.Result.ToJsonString(),
             _ => ""
         })));
-        return Task.FromResult(script[Math.Min(_next++, script.Length - 1)](history));
+        return Task.FromResult(script[Math.Min(_next++, script.Length - 1)](history) with { Model = "llm-palsu" });
     }
 
     public static Func<IReadOnlyList<LlmMessage>, LlmResponse> Call(string tool, object? arguments = null) =>
@@ -51,6 +51,20 @@ internal sealed class FakeLlm(params Func<IReadOnlyList<LlmMessage>, LlmResponse
 
     private static LlmResponse ToolCall(string tool, object arguments) =>
         new([new LlmToolCall(Guid.NewGuid().ToString(), tool, JsonSerializer.SerializeToElement(arguments))], "", 100, []);
+}
+
+/// <summary>LLM yang tidak pernah menjawab, sampai dibatalkan.</summary>
+internal sealed class HangingLlm(ILlmClient? first = null) : ILlmClient
+{
+    private ILlmClient? _first = first;
+
+    public async Task<LlmResponse> SendAsync(
+        string systemInstruction, IReadOnlyList<LlmMessage> history, IReadOnlyList<LlmTool> tools, TimeBudget budget)
+    {
+        if (Interlocked.Exchange(ref _first, null) is { } llm) return await llm.SendAsync(systemInstruction, history, tools, budget);
+        await Task.Delay(Timeout.InfiniteTimeSpan, budget.Token);
+        throw new InvalidOperationException();
+    }
 }
 
 internal static class AgentTestData

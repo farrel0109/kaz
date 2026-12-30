@@ -16,3 +16,5 @@ Setiap bantuan AI dicatat di sini. Kolom peninjau diisi oleh anggota tim yang me
 | 30 Desember 2026 | Claude | Menulis kode tahap 2: mesin kas (proyeksi harian, simulasi tiga aksi, peringatan), endpoint proyeksi dan simulasi, 19 unit test, serta tinjauan kode | |
 | 30 Desember 2026 | Claude | Menulis kode tahap 3A: tabel agen dan migration, klien Gemini, enam tool, putaran agen, aturan pemilik, endpoint, test dengan LLM palsu, serta tinjauan kode. Gemini asli belum dijalankan | |
 | 30 Desember 2026 | Claude | Memperbaiki agen: larangan aksi yang sudah ditolak, penyamaran potongan nama, dan waktu tunggu batas pemakaian Gemini, beserta test-nya | |
+| 30 Desember 2026 | Claude | Menjalankan tiga uji agen dengan Gemini asli dan menulis docs/uji-agen.md. Ketiganya gagal karena layanan Gemini timeout atau menjawab 503 | |
+| 30 Desember 2026 | Claude | Menambah batas waktu total, model cadangan, dan catatan model per langkah, lalu menguji pilihan model dan tiga kasus dengan Gemini asli. Dua dari tiga kasus lolos | |

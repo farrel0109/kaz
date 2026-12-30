@@ -10,22 +10,36 @@ namespace KaZ.Api.Services.Agent;
 public sealed class GeminiOptions
 {
     public string? ApiKey { get; set; }
-    public string Model { get; set; } = "gemini-3.8-flash";
-    public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>Model utama, lalu cadangannya. Alasan pilihannya ada di docs/uji-agen.md.</summary>
+    public List<GeminiModel> Models { get; set; } = [];
+
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(30);
     public TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(2);
 
     /// <summary>Waktu tunggu 429 jika Google tidak menyebutkan waktunya.</summary>
     public TimeSpan RateLimitDelay { get; set; } = TimeSpan.FromSeconds(30);
 }
 
+public sealed class GeminiModel
+{
+    public required string Name { get; set; }
+
+    /// <summary>Tingkat terendah yang didukung berbeda untuk setiap model.</summary>
+    public required string ThinkingLevel { get; set; }
+}
+
 /// <summary>Interactions API tanpa penyimpanan di server Google (store: false), sehingga riwayat dikirim utuh setiap kali.</summary>
 /// <remarks>https://ai.google.dev/gemini-api/docs/function-calling#stateless-function-calling</remarks>
 public sealed partial class GeminiClient(HttpClient http, IOptions<GeminiOptions> options, ILogger<GeminiClient> logger) : ILlmClient
 {
-    private const int MaxFailures = 3;
+    private const int MaxRetries = 2;
     private const int MaxRateLimitWaits = 3;
     private static readonly TimeSpan MaxRateLimitDelay = TimeSpan.FromSeconds(60);
     private readonly GeminiOptions _options = options.Value;
+
+    // Setelah pindah ke cadangan, sisa proses tetap di sana supaya tidak menunggu model yang sama gagal lagi.
+    private int _modelIndex;
 
     private enum FailureKind { Permanent, Transient, RateLimit }
 
@@ -33,30 +47,39 @@ public sealed partial class GeminiClient(HttpClient http, IOptions<GeminiOptions
 
     public async Task<LlmResponse> SendAsync(
         string systemInstruction, IReadOnlyList<LlmMessage> history, IReadOnlyList<LlmTool> tools,
-        CancellationToken cancellationToken)
+        TimeBudget budget)
     {
         if (string.IsNullOrWhiteSpace(_options.ApiKey))
-            throw new LlmException("Gemini:ApiKey belum diatur. Simpan lewat dotnet user-secrets.");
+            throw new LlmException("Gemini:ApiKey belum diatur. Simpan lewat dotnet user-secrets.", canRetry: false);
+        if (_options.Models.Count == 0)
+            throw new LlmException("Gemini:Models belum diatur di konfigurasi.", canRetry: false);
 
-        var body = BuildBody(systemInstruction, history, tools).ToJsonString();
-        var waited = TimeSpan.Zero;
         int failures = 0, rateLimits = 0;
         while (true)
         {
-            var (response, failure) = await TryAsync(body, cancellationToken);
-            if (response is not null) return response with { Waited = waited };
+            var model = _options.Models[_modelIndex];
+            var body = BuildBody(model, systemInstruction, history, tools).ToJsonString();
+            var (response, failure) = await TryAsync(body, budget.Token);
+            if (response is not null) return response with { Model = model.Name };
 
-            if (failure!.Kind == FailureKind.RateLimit)
+            logger.LogWarning("{Model} gagal: {Message}", model.Name, failure!.Message);
+            switch (failure.Kind)
             {
-                var delay = failure.RetryAfter ?? _options.RateLimitDelay;
-                if (++rateLimits > MaxRateLimitWaits || delay > MaxRateLimitDelay) throw new LlmException(failure.Message);
-                await Task.Delay(delay, cancellationToken);
-                waited += delay;
-                continue;
+                case FailureKind.RateLimit:
+                    var delay = failure.RetryAfter ?? _options.RateLimitDelay;
+                    if (++rateLimits > MaxRateLimitWaits || delay > MaxRateLimitDelay || !await budget.TryWaitAsync(delay))
+                        throw new LlmException(failure.Message, model.Name);
+                    break;
+                case FailureKind.Transient when failures < MaxRetries:
+                    await Task.Delay(_options.RetryDelay * Math.Pow(2, failures++), budget.Token);
+                    break;
+                case FailureKind.Transient when _modelIndex + 1 < _options.Models.Count:
+                    _modelIndex++;
+                    failures = 0;
+                    break;
+                default:
+                    throw new LlmException(failure.Message, model.Name, canRetry: failure.Kind == FailureKind.Transient);
             }
-
-            if (failure.Kind == FailureKind.Permanent || ++failures == MaxFailures) throw new LlmException(failure.Message);
-            await Task.Delay(_options.RetryDelay * Math.Pow(2, failures - 1), cancellationToken);
         }
     }
 
@@ -119,11 +142,12 @@ public sealed partial class GeminiClient(HttpClient http, IOptions<GeminiOptions
     [GeneratedRegex(@"(?:retryDelay""\s*:\s*""|retry in )(\d+(?:\.\d+)?)s", RegexOptions.IgnoreCase)]
     private static partial Regex RetryDelayPattern();
 
-    private JsonObject BuildBody(
-        string systemInstruction, IReadOnlyList<LlmMessage> history, IReadOnlyList<LlmTool> tools) => new()
+    private static JsonObject BuildBody(
+        GeminiModel model, string systemInstruction, IReadOnlyList<LlmMessage> history, IReadOnlyList<LlmTool> tools) => new()
     {
-        ["model"] = _options.Model,
+        ["model"] = model.Name,
         ["store"] = false,
+        ["generation_config"] = new JsonObject { ["thinking_level"] = model.ThinkingLevel },
         ["system_instruction"] = systemInstruction,
         ["input"] = new JsonArray([.. history.SelectMany(ToSteps)]),
         ["tools"] = new JsonArray([.. tools.Select(t => new JsonObject

@@ -39,4 +39,7 @@ public class AgentStep : IBusinessOwned
     public required string Output { get; set; }
     public int DurationMs { get; set; }
     public int TokenCount { get; set; }
+
+    /// <summary>Model yang memilih langkah ini, atau yang terakhir dicoba jika gagal. Kosong jika tidak ada panggilan LLM yang selesai.</summary>
+    public string? Model { get; set; }
 }

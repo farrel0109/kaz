@@ -73,7 +73,8 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
             Input = step.Input,
             Output = step.Output,
             DurationMs = step.DurationMs,
-            TokenCount = step.TokenCount
+            TokenCount = step.TokenCount,
+            Model = step.Model
         });
         await db.SaveChangesAsync(cancellationToken);
     }
