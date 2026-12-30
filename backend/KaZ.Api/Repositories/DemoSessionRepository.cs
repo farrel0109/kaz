@@ -32,6 +32,7 @@ public class DemoSessionRepository(AppDbContext db)
             await DeleteAsync<AgentStep>();
             await DeleteAsync<AgentRun>();
             await DeleteAsync<OwnerRule>();
+            await DeleteAsync<InboundMessage>();
             await DeleteAsync<Invoice>();
             await DeleteAsync<PurchaseOrder>();
             await DeleteAsync<CashEntry>();

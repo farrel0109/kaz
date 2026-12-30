@@ -39,7 +39,7 @@ export function ExecutePlan({ client, plan, isLocked, onChanged }: Props) {
       </h3>
       <p>
         {isExecuted
-          ? 'Kas belum berubah. Hasilnya menunggu pelanggan membayar dan supplier menyetujui.'
+          ? 'Kas belum berubah. Hasilnya menunggu pelanggan membayar dan supplier menyetujui. Jika pelanggan membalas, catat di kartunya.'
           : 'Pesan hanya disimpan di kotak uji KaZ, tidak ada email yang keluar.'}
       </p>
       {!isExecuted && (

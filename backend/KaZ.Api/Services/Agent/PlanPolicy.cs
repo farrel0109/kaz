@@ -11,6 +11,12 @@ public sealed record AgentContext(
 {
     /// <summary>Tanggal mulai proyeksi. AgentRepository tidak membuat context jika catatan kas nyata belum ada.</summary>
     public DateOnly Today => CashEngine.StartDate(Cash)!.Value;
+
+    /// <summary>Aksi yang pesannya sudah dikirim. Rencana berikutnya dihitung di atas aksi ini, bukan mengulanginya.</summary>
+    public IReadOnlyList<ProposedAction> Sent { get; init; } = [];
+
+    /// <summary>Versi terakhir yang dijalankan untuk target ini. 0 jika belum ada.</summary>
+    public int ExecutedVersion { get; init; }
 }
 
 /// <summary>Pemeriksaan backend yang tidak bergantung pada LLM: aturan pemilik, lalu simulasi mesin kas.</summary>
@@ -22,8 +28,24 @@ public static class PlanPolicy
             return new CashResult(null, "Aksi sudah ditolak pemilik untuk target ini.");
         if (actions.Any(a => a is not null && ViolatesRule(context, a)))
             return new CashResult(null, "Aksi melanggar aturan pemilik yang masih berlaku.");
-        return CashEngine.Simulate(context.Cash, actions);
+        if (actions.Any(a => a is not null && context.Sent.Any(s => s.TargetId == a.TargetId)))
+            return new CashResult(null, "Pesan untuk invoice atau PO ini sudah dikirim dan sudah dihitung di kas.");
+        return Simulate(context, actions);
     }
+
+    /// <summary>Kas dengan pesan yang sudah dikirim ditambah aksi ini. Untuk sasaran yang sama, aksi ini yang dipakai.</summary>
+    public static CashResult Simulate(AgentContext context, IReadOnlyList<ProposedAction> actions) =>
+        CashEngine.Simulate(context.Cash, [.. SentExcept(context, actions), .. actions]);
+
+    /// <summary>
+    /// Aksi terkirim menurut data terbaru: tagihan memakai tanggal janji pelanggan, dan yang tidak mungkin lagi masuk hitungan dibuang.
+    /// </summary>
+    public static IReadOnlyList<ProposedAction> StillExpected(CashData cash, IEnumerable<ProposedAction> sent) =>
+        [.. sent.Select(a => cash.Invoices.FirstOrDefault(i => i.Id == a.TargetId)?.PromisedDate is { } promised ? a with { Date = promised } : a)
+            .Where(a => CashEngine.Simulate(cash, [a]).Projection is not null)];
+
+    private static IEnumerable<ProposedAction> SentExcept(AgentContext context, IReadOnlyList<ProposedAction> actions) =>
+        context.Sent.Where(s => actions.All(a => a?.TargetId != s.TargetId));
 
     /// <summary>Kas terbaik yang mungkin pada tanggal target. Dipakai untuk membuktikan bahwa target benar-benar mustahil.</summary>
     public static CashProjection BestCase(AgentContext context, bool keepBestSellers = false)
@@ -46,15 +68,16 @@ public static class PlanPolicy
     /// <summary>Pengaruh satu aksi terhadap kas di tanggal target, dan seberapa pasti pengaruh itu.</summary>
     public static (decimal CashImpact, CashCertainty Certainty) Impact(AgentContext context, ProposedAction action)
     {
-        var before = CashEngine.Simulate(context.Cash, []).Projection!;
-        var after = CashEngine.Simulate(context.Cash, [action]).Projection!;
+        var others = SentExcept(context, [action]).ToList();
+        var before = CashEngine.Simulate(context.Cash, others).Projection!;
+        var after = CashEngine.Simulate(context.Cash, [.. others, action]).Projection!;
         var isPromised = after.Days[^1].CertainAndPromisedCash != before.Days[^1].CertainAndPromisedCash;
         return (after.AtTarget.Cash - before.AtTarget.Cash, isPromised ? CashCertainty.Promised : CashCertainty.Uncertain);
     }
 
     /// <summary>True jika target tetap tercapai tanpa aksi ini, selama semua aksi lain tetap berjalan.</summary>
     public static bool IsOptional(AgentContext context, IReadOnlyList<ProposedAction> actions, ProposedAction action) =>
-        CashEngine.Simulate(context.Cash, [.. actions.Where(a => a != action)]).Projection is { TargetMet: true };
+        Simulate(context, [.. actions.Where(a => a != action)]).Projection is { TargetMet: true };
 
     /// <summary>True jika rencana menyentuh PO barang terlaris padahal kombinasi lain bisa mencapai target.</summary>
     public static bool HasBestSellerAlternative(AgentContext context, IReadOnlyList<ProposedAction> actions) =>

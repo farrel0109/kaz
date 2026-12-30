@@ -11,7 +11,7 @@ public static class StepSummary
         var isError = Text(output, "status") == "error";
         return toolName switch
         {
-            "proyeksi_kas" => $"Menghitung kas harian tanpa tindakan. Kas pada tanggal target {Money(output, "kas_target")}.",
+            "proyeksi_kas" => $"Menghitung kas harian {(Number(output, "pesan_terkirim_dihitung") > 0 ? "dengan pesan yang sudah dikirim" : "tanpa tindakan")}. Kas pada tanggal target {Money(output, "kas_target")}.",
             "cari_piutang" => $"Memeriksa piutang. {Count(output, "jumlah")} tagihan belum dibayar.",
             "cari_po" => $"Memeriksa PO ke supplier. {Count(output, "jumlah")} PO belum dibayar.",
             "baca_aturan_pemilik" => Rules(output),
@@ -22,6 +22,7 @@ public static class StepSummary
             AgentTools.SubmitName when isError => "Rencana belum lolos pemeriksaan, jadi agen memperbaikinya.",
             AgentTools.SubmitName when Flag(input, "target_mustahil") => "Menyimpulkan bahwa target tidak bisa tercapai.",
             AgentTools.SubmitName => "Rencana lolos pemeriksaan dan diajukan kepada Anda.",
+            PromiseProposer.ToolName => "Membaca balasan pelanggan.",
             AgentRunner.LlmErrorStep => "Layanan AI tidak memberi jawaban.",
             AgentService.StoppedStep => "Agen berhenti sebelum rencana selesai.",
             _ => "Agen menyiapkan langkah berikutnya."

@@ -18,6 +18,13 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
         var cash = await cashData.GetForActiveGoalAsync(cancellationToken);
         if (cash is null || CashEngine.StartDate(cash) is null) return null;
 
+        var executed = await (
+            from action in db.PlanActions.AsNoTracking()
+            join plan in db.Plans on action.PlanId equals plan.Id
+            where plan.GoalId == cash.Goal.Id && plan.Status == PlanStatus.Executed
+            orderby plan.Version descending
+            select new { Action = action, plan.Version }).ToListAsync(cancellationToken);
+
         return new AgentContext(
             cash,
             await db.Customers.AsNoTracking().ToListAsync(cancellationToken),
@@ -27,7 +34,11 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
                 .Where(a => a.Status == PlanActionStatus.Rejected
                     && db.Plans.Any(p => p.Id == a.PlanId && p.GoalId == cash.Goal.Id))
                 .Select(a => new RejectedAction(a.ActionType, a.TargetId))
-                .ToHashSetAsync(cancellationToken));
+                .ToHashSetAsync(cancellationToken))
+        {
+            Sent = PlanPolicy.StillExpected(cash, executed.DistinctBy(e => e.Action.TargetId).Select(e => ActionContent.ToProposed(e.Action))),
+            ExecutedVersion = executed.Count == 0 ? 0 : executed[0].Version
+        };
     }
 
     /// <summary>Null jika masih ada agen lain yang berjalan untuk target ini.</summary>
@@ -66,7 +77,7 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
         db.Database.BeginTransactionAsync(cancellationToken);
 
     /// <summary>Usulan aturan tidak dihitung, karena jumlahnya sudah dibatasi oleh jumlah aksi yang bisa ditolak.</summary>
-    public Task<int> CountPlanRunsAsync(CancellationToken cancellationToken) =>
+    public Task<int> CountLimitedRunsAsync(CancellationToken cancellationToken) =>
         db.AgentRuns.CountAsync(r => r.Trigger != AgentRunTrigger.RuleProposal, cancellationToken);
 
     /// <summary>Menambah hitungan harian dalam satu perintah, supaya permintaan bersamaan tidak melewati batas. False jika habis.</summary>
@@ -86,9 +97,10 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
     public Task<AgentRun?> GetRunningRunAsync(Guid runId, CancellationToken cancellationToken) =>
         db.AgentRuns.FirstOrDefaultAsync(r => r.Id == runId && r.Status == AgentRunStatus.Running, cancellationToken);
 
-    /// <summary>Run terakhir yang menyusun rencana. Usulan aturan dijawab langsung, jadi tidak termasuk.</summary>
+    /// <summary>Run terakhir yang menyusun rencana. Usulan aturan dan janji bayar dijawab langsung, jadi tidak termasuk.</summary>
     public Task<AgentRun?> FindLatestPlanRunAsync(CancellationToken cancellationToken) =>
-        db.AgentRuns.AsNoTracking().Where(r => r.Trigger != AgentRunTrigger.RuleProposal)
+        db.AgentRuns.AsNoTracking()
+            .Where(r => r.Trigger != AgentRunTrigger.RuleProposal && r.Trigger != AgentRunTrigger.PromiseProposal)
             .OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(cancellationToken);
 
     public Task<string> GetBusinessNameAsync(CancellationToken cancellationToken) =>
@@ -126,21 +138,20 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
             .SetProperty(r => r.Status, AgentRunStatus.Failed)
             .SetProperty(r => r.FinishedAt, DateTimeOffset.UtcNow), CancellationToken.None);
 
-    public Task<bool> HasExecutedPlanAsync(Guid goalId, CancellationToken cancellationToken) =>
-        db.Plans.AnyAsync(p => p.GoalId == goalId && p.Status == PlanStatus.Executed, cancellationToken);
-
     /// <summary>
     /// Menyimpan versi baru, menandai versi lama, dan menutup run dalam satu transaksi.
     /// False jika pemilik menjalankan rencana lama selama agen bekerja.
     /// </summary>
     public async Task<bool> TrySavePlanAsync(
-        AgentRun run, Plan plan, IReadOnlyList<PlanAction> actions, AgentRunStatus status, CancellationToken cancellationToken)
+        AgentRun run, Plan plan, IReadOnlyList<PlanAction> actions, int executedVersion, AgentRunStatus status,
+        CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         // Pembaruan ini menunggu eksekusi yang sedang berjalan, jadi pemeriksaan sesudahnya selalu melihat hasilnya.
         await db.Plans.Where(p => p.GoalId == plan.GoalId && p.Status != PlanStatus.Executed)
             .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, PlanStatus.Superseded), cancellationToken);
-        if (await HasExecutedPlanAsync(plan.GoalId, cancellationToken)) return false;
+        if (await db.Plans.AnyAsync(p => p.GoalId == plan.GoalId && p.Status == PlanStatus.Executed && p.Version > executedVersion, cancellationToken))
+            return false;
 
         plan.Version = (await db.Plans.Where(p => p.GoalId == plan.GoalId).MaxAsync(p => (int?)p.Version, cancellationToken) ?? 0) + 1;
         db.Plans.Add(plan);

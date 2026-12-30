@@ -126,7 +126,9 @@ public sealed class AgentRunner(ILlmClient llm)
         var goal = context.Cash.Goal;
         return $"Hari ini {context.Today:yyyy-MM-dd}. Target: {tools.Mask(goal.Description)}. "
             + $"Tanggal target {goal.TargetDate:yyyy-MM-dd}, batas minimum kas {goal.MinimumCash}. "
-            + (trigger == AgentRunTrigger.ActionRejected || context.Rejected.Count > 0
+            + (context.Sent.Count > 0
+                ? "Rencana sebelumnya sudah dijalankan, tetapi target tidak lagi tercapai. Semua angka kas sudah memperhitungkan pesan yang terkirim. Susun aksi tambahan saja."
+                : trigger == AgentRunTrigger.ActionRejected || context.Rejected.Count > 0
                 ? "Pemilik menolak rencana sebelumnya. Susun rencana versi baru."
                 : "Susun rencana.");
     }

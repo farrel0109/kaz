@@ -1,5 +1,6 @@
 import { type FormEvent, useId, useState } from 'react'
 import { type Client, messageOf, type PlanAction, type RuleProposal } from './api'
+import { CustomerReply } from './CustomerReply'
 import { actionDate, actionTitle, certaintyText, ruleText, shortDate, signedRupiah } from './format'
 
 interface Props {
@@ -112,6 +113,16 @@ export function ActionCard({ client, action, today, isLocked, onChanged, onRunSt
         </p>
       )}
       {isExecuted && <p className="stamp stamp-ink">Sudah dijalankan</p>}
+      {isExecuted && action.type === 'COLLECT_INVOICE' && (
+        <CustomerReply
+          client={client}
+          action={action}
+          today={today}
+          isLocked={isLocked}
+          onChanged={onChanged}
+          onRunStarted={onRunStarted}
+        />
+      )}
 
       {!isRejected && !isExecuted && !isAsking && (
         <div className="buttons">

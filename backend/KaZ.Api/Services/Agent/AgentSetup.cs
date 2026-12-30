@@ -20,6 +20,9 @@ public static class AgentSetup
         services.AddScoped<AgentService>();
         services.AddScoped<ApprovalRepository>();
         services.AddScoped<ApprovalService>();
+        services.AddScoped<PromiseProposer>();
+        services.AddScoped<ReplyRepository>();
+        services.AddScoped<ReplyService>();
         services.AddSingleton<AgentJobQueue>();
         return services;
     }

@@ -21,6 +21,8 @@ export interface PlanAction {
   certainty: 'Certain' | 'Promised' | 'Uncertain'
   status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXECUTED' | 'FAILED'
   reason: string
+  /** Janji pelanggan yang sudah disimpan pemilik setelah pesannya dikirim. */
+  promisedDate: string | null
   isOptional: boolean
   stockDaysLeft: number | null
   /** Hanya untuk PO barang terlaris yang disentuh rencana. */
@@ -38,6 +40,8 @@ export interface Plan {
   projectedCash: number
   explanation: string
   cash: CashSummary | null
+  /** Kas target dari pesan rencana sebelumnya. Null jika belum ada yang dikirim. */
+  cashBefore: number | null
   actions: PlanAction[]
 }
 
@@ -63,6 +67,12 @@ export interface RuleProposal {
   ruleType: RuleType
   validUntil: string
   reason: string
+  fromLlm: boolean
+}
+
+export interface ReplyProposal {
+  id: string
+  promisedDate: string | null
   fromLlm: boolean
 }
 
@@ -119,6 +129,9 @@ export function createClient(token: string, onExpired: () => void) {
     approve: (actionId: string, contentHash: string) =>
       guard(post<{ actionId: string }>(`plan-actions/${actionId}/approve`, token, { contentHash })),
     execute: (planId: string) => guard(post<{ messageCount: number }>(`plans/${planId}/execute`, token)),
+    readReply: (actionId: string, text: string) => guard(post<ReplyProposal>(`plan-actions/${actionId}/reply`, token, { text })),
+    confirmPromise: (messageId: string, promisedDate: string) =>
+      guard(post<{ runId: string | null; message: string | null }>(`inbound-messages/${messageId}/confirm`, token, { promisedDate })),
     confirmRule: (actionId: string, rule: Omit<RuleProposal, 'fromLlm'>) =>
       guard(post<{ runId: string }>(`plan-actions/${actionId}/confirm-rule`, token, rule)),
   }

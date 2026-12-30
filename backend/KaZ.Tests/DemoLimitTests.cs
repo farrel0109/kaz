@@ -122,6 +122,7 @@ public class DemoLimitTests
             new AgentStep { Id = Guid.NewGuid(), BusinessId = business, RunId = run.Id, StepNo = 1, ToolName = "x", Input = "{}", Output = "{}" },
             new Approval { Id = Guid.NewGuid(), BusinessId = business, ActionId = action.Id, PayloadHash = "x", DecidedAt = DateTimeOffset.UtcNow },
             new OutboundMessage { Id = Guid.NewGuid(), BusinessId = business, ActionId = action.Id, Recipient = "x", Body = "x", SentAt = DateTimeOffset.UtcNow },
+            new InboundMessage { Id = Guid.NewGuid(), BusinessId = business, InvoiceId = (await db.Invoices.FirstAsync()).Id, Body = "x" },
             new OwnerRule
             {
                 Id = Guid.NewGuid(), BusinessId = business, CustomerId = (await db.Customers.FirstAsync()).Id, Reason = "x", ValidUntil = goal.TargetDate

@@ -7,7 +7,7 @@ namespace KaZ.Api.Services;
 
 /// <summary>
 /// Persetujuan pemilik dan eksekutor. Agen tidak punya jalan ke sini.
-/// Eksekusi hanya menyimpan pesan di kotak uji. Invoice, PO, dan kas tidak diubah sampai ada pembayaran atau persetujuan supplier.
+/// Eksekusi hanya menyimpan pesan di kotak uji. Invoice, PO, dan kas tidak diubah di sini.
 /// </summary>
 public class ApprovalService(ApprovalRepository repository, AgentRepository agentRepository)
 {

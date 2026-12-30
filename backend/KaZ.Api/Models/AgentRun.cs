@@ -4,7 +4,9 @@ public enum AgentRunTrigger
 {
     Manual,
     ActionRejected,
-    RuleProposal
+    RuleProposal,
+    PromiseProposal,
+    CustomerReplied
 }
 
 public enum AgentRunStatus

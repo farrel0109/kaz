@@ -20,6 +20,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentBusine
     public DbSet<PlanAction> PlanActions => Set<PlanAction>();
     public DbSet<Approval> Approvals => Set<Approval>();
     public DbSet<OutboundMessage> OutboundMessages => Set<OutboundMessage>();
+    public DbSet<InboundMessage> InboundMessages => Set<InboundMessage>();
     public DbSet<AgentRun> AgentRuns => Set<AgentRun>();
     public DbSet<AgentStep> AgentSteps => Set<AgentStep>();
     public DbSet<AgentUsage> AgentUsage => Set<AgentUsage>();
@@ -50,6 +51,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentBusine
         Reference<PlanAction, Plan>(modelBuilder, nameof(PlanAction.PlanId));
         Reference<Approval, PlanAction>(modelBuilder, nameof(Approval.ActionId));
         Reference<OutboundMessage, PlanAction>(modelBuilder, nameof(OutboundMessage.ActionId));
+        Reference<InboundMessage, Invoice>(modelBuilder, nameof(InboundMessage.InvoiceId));
         Reference<AgentRun, CashGoal>(modelBuilder, nameof(AgentRun.GoalId));
         Reference<AgentStep, AgentRun>(modelBuilder, nameof(AgentStep.RunId));
 

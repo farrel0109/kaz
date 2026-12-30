@@ -7,11 +7,12 @@ namespace KaZ.Api.Contracts;
 
 /// <param name="Message">Pesan yang akan dikirim, atau yang sudah masuk kotak uji jika aksinya sudah dijalankan.</param>
 /// <param name="ContentHash">Dikirim balik saat menyetujui. Null jika aksi tidak bisa disetujui.</param>
+/// <param name="PromisedDate">Janji pelanggan yang sudah dikonfirmasi pemilik setelah pesannya dikirim.</param>
 /// <param name="StockWarning">Hanya untuk PO barang terlaris yang disentuh rencana.</param>
 public record PlanActionResponse(
     Guid Id, PlanActionType Type, Guid TargetId, string TargetName, DateOnly Date,
     decimal CashImpact, CashCertainty Certainty, PlanActionStatus Status,
-    string Reason, bool IsOptional, int? StockDaysLeft, string? StockWarning,
+    string Reason, DateOnly? PromisedDate, bool IsOptional, int? StockDaysLeft, string? StockWarning,
     string? Message, string? ContentHash);
 
 /// <summary>Keadaan kas satu proyeksi. Semua kalimatnya dibuat kode.</summary>
@@ -21,9 +22,10 @@ public record CashSummaryResponse(
     IReadOnlyList<string> Warnings);
 
 /// <param name="Cash">Untuk rencana Infeasible, isinya kas terbaik yang mungkin.</param>
+/// <param name="CashBefore">Kas target dari pesan rencana sebelumnya yang sudah dikirim. Null jika belum ada.</param>
 public record PlanResponse(
     Guid Id, int Version, PlanStatus Status, decimal ProjectedCash, string Explanation, CashSummaryResponse? Cash,
-    IReadOnlyList<PlanActionResponse> Actions);
+    decimal? CashBefore, IReadOnlyList<PlanActionResponse> Actions);
 
 public record AgentRunStartedResponse(Guid RunId);
 
@@ -54,6 +56,19 @@ public record ExecutionResponse(Guid PlanId, int MessageCount);
 
 /// <summary>Usulan aturan untuk pemilik. FromLlm false berarti LLM gagal dan nilainya adalah usulan bawaan.</summary>
 public record RuleProposalResponse(OwnerRuleType RuleType, DateOnly ValidUntil, string Reason, bool FromLlm);
+
+public record CustomerReplyRequest([Required, StringLength(1000)] string Text);
+
+/// <summary>Usulan tanggal janji. PromisedDate null berarti pemilik harus mengisinya sendiri.</summary>
+public record ReplyProposalResponse(Guid Id, DateOnly? PromisedDate, bool FromLlm);
+
+public record ConfirmPromiseRequest
+{
+    public required DateOnly PromisedDate { get; init; }
+}
+
+/// <param name="RunId">Null jika rencana lanjutan tidak dimulai. Alasannya ada di Message.</param>
+public record PromiseResponse(DateOnly PromisedDate, Guid? RunId, string? Message);
 
 public record ConfirmRuleRequest
 {

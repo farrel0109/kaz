@@ -347,6 +347,43 @@ namespace KaZ.Api.Data.Migrations
                     b.ToTable("customers", (string)null);
                 });
 
+            modelBuilder.Entity("KaZ.Api.Models.InboundMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("body");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("business_id");
+
+                    b.Property<DateTimeOffset?>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("invoice_id");
+
+                    b.Property<DateOnly?>("ProposedDate")
+                        .HasColumnType("date")
+                        .HasColumnName("proposed_date");
+
+                    b.HasKey("Id")
+                        .HasName("pk_inbound_messages");
+
+                    b.HasIndex("BusinessId", "InvoiceId")
+                        .HasDatabaseName("ix_inbound_messages_business_id_invoice_id");
+
+                    b.ToTable("inbound_messages", (string)null);
+                });
+
             modelBuilder.Entity("KaZ.Api.Models.Invoice", b =>
                 {
                     b.Property<Guid>("Id")
@@ -388,6 +425,9 @@ namespace KaZ.Api.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_invoices");
+
+                    b.HasAlternateKey("BusinessId", "Id")
+                        .HasName("ak_invoices_business_id_id");
 
                     b.HasIndex("BusinessId", "CustomerId")
                         .HasDatabaseName("ix_invoices_business_id_customer_id");
@@ -783,6 +823,24 @@ namespace KaZ.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_customers_businesses_business_id");
+                });
+
+            modelBuilder.Entity("KaZ.Api.Models.InboundMessage", b =>
+                {
+                    b.HasOne("KaZ.Api.Models.Business", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inbound_messages_businesses_business_id");
+
+                    b.HasOne("KaZ.Api.Models.Invoice", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessId", "InvoiceId")
+                        .HasPrincipalKey("BusinessId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inbound_messages_invoices_business_id_invoice_id");
                 });
 
             modelBuilder.Entity("KaZ.Api.Models.Invoice", b =>

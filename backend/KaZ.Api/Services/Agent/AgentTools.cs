@@ -78,12 +78,13 @@ public sealed class AgentTools(AgentContext context)
         var output = Describe(projection);
         output["perubahan_kas"] = new JsonArray([.. changes.Select(d =>
             new JsonObject { ["tanggal"] = Iso(d.Date), ["kas"] = d.Cash })]);
+        if (context.Sent.Count > 0) output["pesan_terkirim_dihitung"] = context.Sent.Count;
         return new ToolOutcome(output);
     }
 
     private ToolOutcome Invoices() => List("invoice", context.Cash.Invoices
         .Where(i => i.Status == InvoiceStatus.Open)
-        .Select(i => new JsonObject
+        .Select(i => MarkSent(i.Id, new JsonObject
         {
             ["id"] = _codes.CodeOf(i.Id),
             ["pelanggan"] = _codes.CodeOf(i.CustomerId),
@@ -92,11 +93,11 @@ public sealed class AgentTools(AgentContext context)
             ["tanggal_janji"] = i.PromisedDate is { } promised ? Iso(promised) : null,
             ["rata_rata_telat_hari"] = context.Customers.Single(c => c.Id == i.CustomerId).AvgDaysLate,
             ["tanggal_sah"] = ValidDates(i.Id)
-        }));
+        })));
 
     private ToolOutcome PurchaseOrders() => List("po", context.Cash.PurchaseOrders
         .Where(p => p.Status == PurchaseOrderStatus.Open)
-        .Select(p => new JsonObject
+        .Select(p => MarkSent(p.Id, new JsonObject
         {
             ["id"] = _codes.CodeOf(p.Id),
             ["supplier"] = _codes.CodeOf(p.SupplierId),
@@ -107,7 +108,13 @@ public sealed class AgentTools(AgentContext context)
             ["sudah_dikirim"] = p.IsShipped,
             ["bisa_bayar_sebagian"] = context.Cash.PartialPaymentSupplierIds.Contains(p.SupplierId),
             ["tanggal_sah"] = ValidDates(p.Id)
-        }));
+        })));
+
+    private JsonObject MarkSent(Guid targetId, JsonObject row)
+    {
+        if (context.Sent.Any(s => s.TargetId == targetId)) row["catatan"] = "pesan sudah dikirim dan sudah dihitung di kas";
+        return row;
+    }
 
     private ToolOutcome Rules()
     {

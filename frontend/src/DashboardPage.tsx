@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActionCard } from './ActionCard'
-import { type AgentRun, type CashSummary, type Client, type Dashboard, messageOf, type Plan } from './api'
+import { type AgentRun, type CashSummary, type Client, type Dashboard, messageOf, type Plan, type PlanAction } from './api'
 import { ExecutePlan } from './ExecutePlan'
 import { rupiah, shortDate, withMinus } from './format'
 import { RunLog } from './RunLog'
@@ -98,6 +98,20 @@ export function DashboardPage({ client, onLeave }: Props) {
   const { goal } = data
   const plan = data.plans.at(0)
   const targetDate = shortDate(goal.targetDate, true)
+  const isOnTrack = plan?.status === 'Executed' && plan.cash?.status === 'Enough'
+  const cashBefore = plan?.cashBefore ?? data.withoutAction.atTarget
+  const earlierPlans = data.plans.slice(1).filter((p) => p.status === 'Executed')
+  const card = (action: PlanAction) => (
+    <ActionCard
+      key={action.id}
+      client={client}
+      action={action}
+      today={data.today}
+      isLocked={isRunning}
+      onChanged={load}
+      onRunStarted={follow}
+    />
+  )
 
   return (
     <>
@@ -157,7 +171,7 @@ export function DashboardPage({ client, onLeave }: Props) {
               {error}
             </p>
           )}
-          {plan?.status !== 'Executed' && (
+          {!isOnTrack && (
             <button
               type="button"
               className={plan && !failure ? 'button' : 'button button-main'}
@@ -173,24 +187,12 @@ export function DashboardPage({ client, onLeave }: Props) {
           <section className="sheet sheet-actions" aria-labelledby="actions-title">
             <h2 id="actions-title">Aksi di rencana versi {plan.version}</h2>
             <p className="ledger-line">
-              <span>Kas {shortDate(goal.targetDate)} tanpa tindakan</span>
-              <span className={data.withoutAction.status === 'Enough' ? 'amount' : 'amount is-short'}>
-                {rupiah(data.withoutAction.atTarget)}
+              <span>
+                Kas {shortDate(goal.targetDate)} {plan.cashBefore === null ? 'tanpa tindakan' : 'dengan pesan yang sudah dikirim'}
               </span>
+              <span className={cashBefore >= goal.minimumCash ? 'amount' : 'amount is-short'}>{rupiah(cashBefore)}</span>
             </p>
-            <ul className="actions">
-              {plan.actions.map((action) => (
-                <ActionCard
-                  key={action.id}
-                  client={client}
-                  action={action}
-                  today={data.today}
-                  isLocked={isRunning}
-                  onChanged={load}
-                  onRunStarted={follow}
-                />
-              ))}
-            </ul>
+            <ul className="actions">{plan.actions.map(card)}</ul>
             {plan.cash && (
               <p className="ledger-line ledger-total">
                 <span>Jumlah kas {shortDate(goal.targetDate)}</span>
@@ -207,6 +209,13 @@ export function DashboardPage({ client, onLeave }: Props) {
             )}
           </section>
         )}
+
+        {earlierPlans.map((earlier) => (
+          <section key={earlier.id} className="sheet sheet-actions" aria-labelledby={`sent-${earlier.id}`}>
+            <h2 id={`sent-${earlier.id}`}>Pesan terkirim dari rencana versi {earlier.version}</h2>
+            <ul className="actions">{earlier.actions.map(card)}</ul>
+          </section>
+        ))}
       </main>
     </>
   )
@@ -216,6 +225,7 @@ function startLabel(isRunning: boolean, hasFailed: boolean, plan: Plan | undefin
   if (isRunning) return 'Agen sedang bekerja…'
   if (hasFailed) return 'Coba lagi'
   if (!plan) return 'Susun rencana'
+  if (plan.status === 'Executed') return 'Susun rencana lanjutan'
   return plan.status === 'Rejected' ? 'Susun rencana baru' : 'Susun ulang rencana'
 }
 

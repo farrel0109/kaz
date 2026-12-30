@@ -23,9 +23,9 @@ export const actionTitle = ({ type, targetName }: PlanAction) =>
     PARTIAL_PAY_PO: `Bayar separuh PO ${targetName}`,
   })[type]
 
-export const actionDate = ({ type, date }: PlanAction) =>
+export const actionDate = ({ type, date, promisedDate }: PlanAction) =>
   ({
-    COLLECT_INVOICE: `Diperkirakan dibayar ${shortDate(date)}`,
+    COLLECT_INVOICE: `${promisedDate ? 'Janji bayar' : 'Diperkirakan dibayar'} ${shortDate(date)}`,
     POSTPONE_PO: `Pembayaran mundur ke ${shortDate(date)}`,
     PARTIAL_PAY_PO: `Sisanya dibayar ${shortDate(date)}`,
   })[type]
