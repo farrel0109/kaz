@@ -19,6 +19,7 @@ Dua garis bawah (`__`) memisahkan bagian konfigurasi. Nilai bawaan ada di `backe
 | `Demo__SessionsPerIp` | Tidak | `20` | Jumlah sesi baru per IP dalam satu jendela waktu |
 | `Demo__SessionsPerIpWindow` | Tidak | `01:00:00` | Panjang jendela waktu itu |
 | `Demo__RunsPerSession` | Tidak | `10` | Jalan agen per sesi, termasuk membaca balasan pelanggan |
+| `Demo__RowsPerSession` | Tidak | `50` | Invoice, PO, dan perkiraan kas yang boleh ditambahkan per sesi |
 | `Demo__RunsPerDay` | Tidak | `100` | Jalan agen per hari UTC untuk seluruh aplikasi. `0` mematikan agen |
 | `Gemini__Models__0__Name` | Tidak | `gemini-3.5-flash-lite` | Model utama. Cadangannya `Gemini__Models__1__Name` |
 

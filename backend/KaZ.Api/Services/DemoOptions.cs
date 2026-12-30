@@ -9,10 +9,13 @@ public sealed class DemoOptions
     public TimeSpan SessionsPerIpWindow { get; set; }
     public int RunsPerSession { get; set; }
 
+    /// <summary>Invoice, PO, dan perkiraan kas yang boleh ditambahkan di satu sesi.</summary>
+    public int RowsPerSession { get; set; }
+
     /// <summary>Untuk semua pengunjung bersama-sama, dihitung per hari UTC. Nilai 0 mematikan agen.</summary>
     public int RunsPerDay { get; set; }
 
     public bool IsValid() =>
         SessionLifetime > TimeSpan.Zero && CleanupInterval > TimeSpan.Zero && SessionsPerIpWindow > TimeSpan.Zero
-        && SessionsPerIp > 0 && RunsPerSession > 0 && RunsPerDay >= 0;
+        && SessionsPerIp > 0 && RunsPerSession > 0 && RowsPerSession > 0 && RunsPerDay >= 0;
 }

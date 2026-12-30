@@ -64,8 +64,8 @@ internal static class TestDatabase
     }
 
     /// <summary>Batas dibuat longgar, karena hitungan harian dipakai bersama oleh semua test.</summary>
-    public static DemoOptions Limits(int runsPerSession = int.MaxValue, int runsPerDay = int.MaxValue) =>
-        new() { RunsPerSession = runsPerSession, RunsPerDay = runsPerDay };
+    public static DemoOptions Limits(int runsPerSession = int.MaxValue, int runsPerDay = int.MaxValue, int rowsPerSession = int.MaxValue) =>
+        new() { RunsPerSession = runsPerSession, RunsPerDay = runsPerDay, RowsPerSession = rowsPerSession };
 
     public static AgentService Service(AppDbContext db, ILlmClient llm, DemoOptions? limits = null) => new(
         new AgentRepository(db, new CashDataRepository(db)), new AgentRunner(llm), new RuleProposer(llm), new AgentJobQueue(),

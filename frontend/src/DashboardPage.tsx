@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActionCard } from './ActionCard'
-import { type AgentRun, type CashSummary, type Client, type Dashboard, messageOf, type Plan, type PlanAction } from './api'
+import { type AgentRun, type CashSummary, type Client, type Dashboard, messageOf, type Plan, type PlanAction, type Records } from './api'
 import { ExecutePlan } from './ExecutePlan'
 import { rupiah, shortDate, withMinus } from './format'
+import { RecordBook } from './RecordBook'
 import { RunLog } from './RunLog'
 
 interface Props {
@@ -12,6 +13,7 @@ interface Props {
 
 export function DashboardPage({ client, onLeave }: Props) {
   const [data, setData] = useState<Dashboard | null>(null)
+  const [records, setRecords] = useState<Records | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [run, setRun] = useState<{ id: string; isLive: boolean } | null>(null)
   const [isRunning, setIsRunning] = useState(false)
@@ -22,9 +24,10 @@ export function DashboardPage({ client, onLeave }: Props) {
   const load = useCallback(
     async (signal?: AbortSignal) => {
       try {
-        const next = await client.getDashboard(signal)
+        const [next, nextRecords] = await Promise.all([client.getDashboard(signal), client.getRecords(signal)])
         setError(null)
         setData(next)
+        setRecords(nextRecords)
         return next
       } catch (reason) {
         if (!signal?.aborted) setError(messageOf(reason))
@@ -77,7 +80,7 @@ export function DashboardPage({ client, onLeave }: Props) {
     if (!finished.message) resultRef.current?.focus()
   }
 
-  if (!data) {
+  if (!data || !records) {
     return (
       <main className="page-state">
         {error ? (
@@ -97,6 +100,8 @@ export function DashboardPage({ client, onLeave }: Props) {
 
   const { goal } = data
   const plan = data.plans.at(0)
+  // Data yang ditambah pemilik bisa membuat rencana lama tidak bisa dihitung lagi, atau target mustahil menjadi mungkin.
+  const isOutdated = plan !== undefined && (plan.cash === null || (plan.status === 'Infeasible' && plan.cash.status === 'Enough'))
   const targetDate = shortDate(goal.targetDate, true)
   const isOnTrack = plan?.status === 'Executed' && plan.cash?.status === 'Enough'
   const cashBefore = plan?.cashBefore ?? data.withoutAction.atTarget
@@ -107,7 +112,7 @@ export function DashboardPage({ client, onLeave }: Props) {
       client={client}
       action={action}
       today={data.today}
-      isLocked={isRunning}
+      isLocked={isRunning || (isOutdated && plan.status === 'Proposed')}
       onChanged={load}
       onRunStarted={follow}
     />
@@ -139,7 +144,7 @@ export function DashboardPage({ client, onLeave }: Props) {
             </dl>
           </header>
 
-          <Result data={data} plan={plan} headingRef={resultRef} />
+          <Result data={data} plan={isOutdated ? undefined : plan} headingRef={resultRef} />
         </article>
 
         <aside className="copy" aria-labelledby="log-title">
@@ -171,10 +176,15 @@ export function DashboardPage({ client, onLeave }: Props) {
               {error}
             </p>
           )}
+          {isOutdated && !isRunning && (
+            <p className="notice" role="status">
+              Data berubah sejak rencana versi {plan.version} dibuat, jadi rencana itu tidak berlaku lagi. Susun ulang rencana.
+            </p>
+          )}
           {!isOnTrack && (
             <button
               type="button"
-              className={plan && !failure ? 'button' : 'button button-main'}
+              className={plan && !failure && !isOutdated ? 'button' : 'button button-main'}
               onClick={() => void start()}
               disabled={isRunning || failure?.canRetry === false}
             >
@@ -204,7 +214,7 @@ export function DashboardPage({ client, onLeave }: Props) {
             {plan.actions.some((a) => a.isOptional) && (
               <p className="small">Opsional: target tetap tercapai tanpa aksi itu, selama aksi lain berjalan.</p>
             )}
-            {(plan.status === 'Proposed' || plan.status === 'Executed') && (
+            {!isOutdated && (plan.status === 'Proposed' || plan.status === 'Executed') && (
               <ExecutePlan key={plan.id} client={client} plan={plan} isLocked={isRunning} onChanged={load} />
             )}
           </section>
@@ -216,6 +226,18 @@ export function DashboardPage({ client, onLeave }: Props) {
             <ul className="actions">{earlier.actions.map(card)}</ul>
           </section>
         ))}
+
+        <RecordBook
+          client={client}
+          records={records}
+          today={data.today}
+          isLocked={isRunning}
+          onChanged={async () => {
+            // Kegagalan lama belum tentu berlaku untuk data yang baru.
+            setFailure(null)
+            await load()
+          }}
+        />
       </main>
     </>
   )

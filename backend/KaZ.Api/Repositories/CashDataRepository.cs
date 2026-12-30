@@ -23,4 +23,8 @@ public class CashDataRepository(AppDbContext db)
             await db.PurchaseOrders.AsNoTracking().ToListAsync(cancellationToken),
             await db.Suppliers.Where(s => s.AllowsPartialPayment).Select(s => s.Id).ToHashSetAsync(cancellationToken));
     }
+
+    /// <summary>"Hari ini" menurut mesin kas. Null jika belum ada target aktif atau catatan kas nyata.</summary>
+    public async Task<DateOnly?> GetTodayAsync(CancellationToken cancellationToken) =>
+        await GetForActiveGoalAsync(cancellationToken) is { } data ? CashEngine.StartDate(data) : null;
 }

@@ -10,6 +10,14 @@ export const rupiah = (amount: number) => `${amount < 0 ? '\u2212' : ''}Rp${numb
 
 export const signedRupiah = (amount: number) => (amount > 0 ? `+${rupiah(amount)}` : rupiah(amount))
 
+/** Hanya angka bulat, dengan atau tanpa titik ribuan. "7.5" ditolak, supaya tidak dibaca sebagai 75. */
+export function parseRupiah(text: string) {
+  const clean = text.replace(/^\s*rp/i, '').trim()
+  return /^(\d+|\d{1,3}(\.\d{3})+)$/.test(clean) ? Number(clean.replaceAll('.', '')) : null
+}
+
+export const plainNumber = (amount: number) => number.format(amount)
+
 /** Tanggal dari server berbentuk YYYY-MM-DD dan tidak punya zona waktu, jadi tidak lewat objek Date. */
 export function shortDate(iso: string, withYear = false) {
   const [year, month, day] = iso.split('-').map(Number)

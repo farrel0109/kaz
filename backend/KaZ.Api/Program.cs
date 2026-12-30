@@ -25,6 +25,8 @@ builder.Services.AddScoped<CashEntryRepository>();
 builder.Services.AddScoped<CashEntryService>();
 builder.Services.AddScoped<CashPlanService>();
 builder.Services.AddScoped<DashboardService>();
+builder.Services.AddScoped<DataEntryRepository>();
+builder.Services.AddScoped<DataEntryService>();
 builder.Services.AddAgent();
 builder.Services.AddHostedService<AgentWorker>();
 builder.Services.AddScoped<DemoSessionRepository>();

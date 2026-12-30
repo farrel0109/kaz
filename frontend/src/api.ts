@@ -55,6 +55,65 @@ export interface Dashboard {
   latestRun: { id: string; status: RunStatus } | null
 }
 
+export interface Invoice {
+  id: string
+  customerId: string
+  customerName: string
+  amount: number
+  remainingAmount: number
+  dueDate: string
+  promisedDate: string | null
+  status: 'Open' | 'Paid'
+}
+
+export interface PurchaseOrder {
+  id: string
+  supplierId: string
+  supplierName: string
+  amount: number
+  payDate: string
+  stockDaysLeft: number
+  isBestSeller: boolean
+  isShipped: boolean
+  status: 'Open' | 'Paid'
+}
+
+export interface CashEntry {
+  id: string
+  entryDate: string
+  amount: number
+  direction: 'In' | 'Out'
+  category: string
+  isForecast: boolean
+  certainty: PlanAction['certainty']
+}
+
+export interface Records {
+  invoices: Invoice[]
+  purchaseOrders: PurchaseOrder[]
+  cashEntries: CashEntry[]
+}
+
+/** Pelanggan atau supplier lama dikirim sebagai id, yang baru sebagai data lengkap. Tepat satu yang diisi. */
+export interface NewInvoice {
+  customerId: string | null
+  newCustomer: { name: string; avgDaysLate: number } | null
+  amount: number
+  dueDate: string
+}
+
+export interface NewPurchaseOrder {
+  supplierId: string | null
+  newSupplier: { name: string; allowsPartialPayment: boolean } | null
+  amount: number
+  payDate: string
+  stockDaysLeft: number
+  isBestSeller: boolean
+  isShipped: boolean
+}
+
+export type NewCashForecast = Omit<CashEntry, 'id' | 'isForecast'>
+
 export interface AgentRun {
   id: string
   status: RunStatus
@@ -122,6 +181,19 @@ export function createClient(token: string, onExpired: () => void) {
   }
   return {
     getDashboard: (signal?: AbortSignal) => guard(request<Dashboard>('dashboard', token, { signal })),
+    getRecords: async (signal?: AbortSignal): Promise<Records> => {
+      const [invoices, purchaseOrders, cashEntries] = await guard(
+        Promise.all([
+          request<Invoice[]>('invoices', token, { signal }),
+          request<PurchaseOrder[]>('purchase-orders', token, { signal }),
+          request<CashEntry[]>('cash-entries', token, { signal }),
+        ]),
+      )
+      return { invoices, purchaseOrders, cashEntries }
+    },
+    addInvoice: (invoice: NewInvoice) => guard(post<{ id: string }>('invoices', token, invoice)),
+    addPurchaseOrder: (po: NewPurchaseOrder) => guard(post<{ id: string }>('purchase-orders', token, po)),
+    addCashForecast: (entry: NewCashForecast) => guard(post<{ id: string }>('cash-entries', token, entry)),
     startRun: () => guard(post<{ runId: string }>('agent-runs', token)),
     getRun: (id: string, signal: AbortSignal) => guard(request<AgentRun>(`agent-runs/${id}`, token, { signal })),
     reject: (actionId: string, reason: string) =>
