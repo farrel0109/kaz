@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="KaZ.Api/KaZ.Api.csproj" />
+  <Project Path="KaZ.Tests/KaZ.Tests.csproj" />
+</Solution>

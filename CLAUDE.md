@@ -70,7 +70,7 @@ LLM yang memilih urutan tool. Jangan menulis urutannya secara tetap di kode.
 
 ## Struktur folder
 
-Ini struktur rencana. Folder `backend` dan `frontend` belum dibuat.
+`backend` dan `frontend` masih berisi templat kosong, belum ada fitur.
 
 ```text
 backend/KaZ.Api      API, agen, mesin kas, eksekutor
@@ -83,13 +83,14 @@ docs                 dokumen proyek
 
 | Keperluan | Perintah |
 | --- | --- |
-| Build backend | belum ada |
-| Test backend | belum ada |
-| Menjalankan backend | belum ada |
-| Build frontend | belum ada |
-| Menjalankan frontend | belum ada |
+| Build backend | `dotnet build backend/KaZ.slnx` |
+| Test backend | `dotnet test backend/KaZ.slnx` |
+| Menjalankan backend | `dotnet run --project backend/KaZ.Api --launch-profile http` |
+| Memasang paket frontend | `npm install --prefix frontend` |
+| Build frontend | `npm run build --prefix frontend` |
+| Menjalankan frontend | `npm run dev --prefix frontend` |
 
-Isi tabel ini setelah proyeknya dibuat dan perintahnya sudah dicoba.
+Jalankan dari folder utama repo. Backend ada di `http://localhost:5142`, frontend di `http://localhost:5173`. Butuh .NET SDK 10 dan Node.js. Test frontend: belum ada.
 
 ## Skill
 
