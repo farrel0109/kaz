@@ -117,6 +117,12 @@ dd {
   cursor: pointer;
 }
 
+a.button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 .button-main {
   background: var(--yellow);
 }

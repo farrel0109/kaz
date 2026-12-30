@@ -23,13 +23,13 @@ export interface PlanAction {
   certainty: 'Certain' | 'Promised' | 'Uncertain'
   status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXECUTED' | 'FAILED'
   reason: string
-  /** Janji pelanggan yang sudah disimpan pemilik setelah pesannya dikirim. */
+  /** Janji pelanggan yang sudah disimpan pemilik setelah aksinya dijalankan. */
   promisedDate: string | null
   isOptional: boolean
   stockDaysLeft: number | null
   /** Hanya untuk PO barang terlaris yang disentuh rencana. */
   stockWarning: string | null
-  /** Pesan yang akan dikirim, atau yang sudah masuk kotak uji. */
+  /** Draf pesan, atau yang sudah masuk kotak uji. KaZ tidak mengirimnya. */
   message: string | null
   /** Isi yang dilihat pemilik. Null jika aksi tidak bisa disetujui. */
   contentHash: string | null
@@ -42,7 +42,7 @@ export interface Plan {
   projectedCash: number
   explanation: string
   cash: CashSummary | null
-  /** Kas target dari pesan rencana sebelumnya. Null jika belum ada yang dikirim. */
+  /** Kas target dari aksi rencana sebelumnya. Null jika belum ada yang dijalankan. */
   cashBefore: number | null
   actions: PlanAction[]
 }

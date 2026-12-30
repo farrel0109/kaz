@@ -15,7 +15,7 @@ public class ReplyService(
         if (await agentRepository.FindActionAsync(actionId, cancellationToken) is not { Action: var action })
             return ServiceResult<ReplyProposalResponse>.NotFound("Aksi tidak ditemukan.");
         if (action.ActionType != PlanActionType.CollectInvoice || action.Status != PlanActionStatus.Executed)
-            return ServiceResult<ReplyProposalResponse>.Conflict("Balasan hanya bisa dicatat untuk tagihan yang pesannya sudah dikirim.");
+            return ServiceResult<ReplyProposalResponse>.Conflict("Balasan hanya bisa dicatat untuk tagihan yang aksinya sudah dijalankan.");
         if (await agentRepository.GetContextAsync(cancellationToken) is not { } context)
             return ServiceResult<ReplyProposalResponse>.Conflict(AgentService.NoContext);
         if (context.Cash.Invoices.FirstOrDefault(i => i.Id == action.TargetId && i.Status == InvoiceStatus.Open) is not { } invoice)

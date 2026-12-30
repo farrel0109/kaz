@@ -200,7 +200,7 @@ export function DashboardPage({ client, onLeave }: Props) {
             <h2 id="actions-title">Aksi di rencana versi {plan.version}</h2>
             <p className="ledger-line">
               <span>
-                Kas {shortDate(goal.targetDate)} {plan.cashBefore === null ? 'tanpa tindakan' : 'dengan pesan yang sudah dikirim'}
+                Kas {shortDate(goal.targetDate)} {plan.cashBefore === null ? 'tanpa tindakan' : 'dengan aksi yang sudah dijalankan'}
               </span>
               <span className={cashBefore >= goal.minimumCash ? 'amount' : 'amount is-short'}>{rupiah(cashBefore)}</span>
             </p>
@@ -224,7 +224,7 @@ export function DashboardPage({ client, onLeave }: Props) {
 
         {earlierPlans.map((earlier) => (
           <section key={earlier.id} className="sheet sheet-actions" aria-labelledby={`sent-${earlier.id}`}>
-            <h2 id={`sent-${earlier.id}`}>Pesan terkirim dari rencana versi {earlier.version}</h2>
+            <h2 id={`sent-${earlier.id}`}>Aksi yang sudah dijalankan dari rencana versi {earlier.version}</h2>
             <ul className="actions">{earlier.actions.map(card)}</ul>
           </section>
         ))}

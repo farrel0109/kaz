@@ -35,12 +35,12 @@ export function ExecutePlan({ client, plan, isLocked, onChanged }: Props) {
   return (
     <div className="execute">
       <h3 tabIndex={-1} ref={titleRef}>
-        {isExecuted ? `${total} pesan masuk ke kotak uji` : `${approved} dari ${total} aksi disetujui`}
+        {isExecuted ? `${total} pesan siap di kotak uji` : `${approved} dari ${total} aksi disetujui`}
       </h3>
       <p>
         {isExecuted
-          ? 'Kas belum berubah. Hasilnya menunggu pelanggan membayar dan supplier menyetujui. Jika pelanggan membalas, catat di kartunya.'
-          : 'Pesan hanya disimpan di kotak uji KaZ, tidak ada email yang keluar.'}
+          ? 'KaZ tidak mengirim pesan. Buka pesannya di WhatsApp, lalu pilih penerima dan kirim sendiri. Jika pelanggan membalas, catat di kartunya. Kas nyata baru berubah setelah Anda menekan "Sudah dibayar" di Catatan usaha.'
+          : 'Pesan hanya disimpan di kotak uji KaZ. Setelah itu Anda bisa membukanya di WhatsApp dan mengirimnya sendiri.'}
       </p>
       {!isExecuted && (
         <button

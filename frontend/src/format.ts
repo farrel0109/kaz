@@ -18,6 +18,9 @@ export function parseRupiah(text: string) {
 
 export const plainNumber = (amount: number) => number.format(amount)
 
+/** Tanpa nomor, jadi pemilik memilih sendiri penerimanya di WhatsApp. */
+export const whatsAppLink = (message: string) => `https://wa.me/?text=${encodeURIComponent(message)}`
+
 /** Tanggal dari server berbentuk YYYY-MM-DD dan tidak punya zona waktu, jadi tidak lewat objek Date. */
 export function shortDate(iso: string, withYear = false) {
   const [year, month, day] = iso.split('-').map(Number)

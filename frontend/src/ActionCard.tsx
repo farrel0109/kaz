@@ -1,7 +1,7 @@
 import { type FormEvent, useId, useState } from 'react'
 import { type Client, messageOf, type PlanAction, type RuleProposal } from './api'
 import { CustomerReply } from './CustomerReply'
-import { actionDate, actionTitle, certaintyText, ruleText, shortDate, signedRupiah } from './format'
+import { actionDate, actionTitle, certaintyText, ruleText, shortDate, signedRupiah, whatsAppLink } from './format'
 
 interface Props {
   client: Client
@@ -103,9 +103,23 @@ export function ActionCard({ client, action, today, isPaid, isLocked, onChanged,
 
       {action.message && !isRejected && (
         <details className="message">
-          <summary>{isExecuted ? 'Pesan di kotak uji' : 'Baca pesan yang akan dikirim'}</summary>
+          <summary>{isExecuted ? 'Pesan di kotak uji' : 'Baca draf pesan'}</summary>
           <p>{action.message}</p>
         </details>
+      )}
+
+      {isExecuted && !isPaid && action.message && (
+        <div className="buttons">
+          <a
+            className="button"
+            href={whatsAppLink(action.message)}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Buka di WhatsApp, ${actionTitle(action)} (tab baru)`}
+          >
+            Buka di WhatsApp
+          </a>
+        </div>
       )}
 
       {isRejected && <p className="stamp">Ditolak</p>}
