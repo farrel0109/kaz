@@ -78,7 +78,7 @@ Antreannya di memori. Run yang terputus saat aplikasi mati ditandai gagal ketika
 
 Setiap `POST /api/demo-session` membuat usaha demo baru yang berlaku 12 jam. Sesi yang sudah lewat dihapus otomatis beserta semua datanya.
 
-Pembuatan sesi dibatasi per IP, dan jalan agen dibatasi per sesi dan per hari untuk seluruh aplikasi. Usulan aturan tidak dihitung sebagai jalan agen. Semua angkanya ada di bagian `Demo` di konfigurasi, dan penjelasannya di [deploy.md](deploy.md).
+Pembuatan sesi dibatasi per IP, dan jalan agen dibatasi per sesi dan per hari untuk seluruh aplikasi. Membaca balasan pelanggan ikut dihitung, sedangkan usulan aturan tidak. Semua angkanya ada di bagian `Demo` di konfigurasi, dan penjelasannya di [deploy.md](deploy.md).
 
 ## Tool agen
 
@@ -122,11 +122,22 @@ Batasnya: hanya nama yang ada di database yang dikenali. Singkatan, salah ketik,
 - Pesan ditulis kode dari data, bukan LLM. Pesan hanya disimpan di `outbound_messages` sebagai kotak uji, dan tidak ada email yang keluar.
 - Menjalankan rencana tidak mengubah invoice, PO, atau kas, karena pelanggan belum membayar dan supplier belum setuju.
 - Aksi yang sudah disetujui masih bisa ditolak sebelum dijalankan.
-- Setelah rencana dijalankan, agen tidak membuat versi baru untuk target yang sama. Aturan ini perlu dibuka lagi saat balasan pelanggan dibuat.
+- Setelah rencana dijalankan, versi baru hanya dibuat jika target tidak lagi tercapai, misalnya karena janji bayar pelanggan mundur.
+
+## Balasan pelanggan dan rencana lanjutan
+
+1. `POST /api/plan-actions/{id}/reply` menerima teks balasan yang ditempel pemilik, hanya untuk tagihan yang pesannya sudah dikirim. LLM hanya menangkap tanggal janji lewat `usulkan_janji_bayar`.
+2. `POST /api/inbound-messages/{id}/confirm` menyimpan tanggal yang disetujui atau diubah pemilik ke `invoices.promised_date`. Sebelum itu, kas tidak berubah.
+3. Kas dihitung ulang. Jika target tidak lagi tercapai, agen langsung menyusun rencana lanjutan.
+
+- Aksi yang pesannya sudah dikirim menjadi dasar hitungan rencana lanjutan. Agen hanya mengajukan aksi tambahan, dan backend menolak aksi untuk invoice atau PO yang sama. Jadi tidak ada pihak yang menerima pesan kedua untuk hal yang sama.
+- Tagihan dengan janji bayar dihitung sebagai kas dijanjikan pada tanggal janjinya. Janji yang melewati 30 hari setelah target tidak dihitung.
+- Jika LLM gagal atau balasan tidak menyebut waktu yang jelas, tanggalnya diisi pemilik. Kode tidak menebak.
+- Balasan supplier belum didukung, jadi keringanan PO tetap berstatus belum pasti.
 
 ## Skema database
 
-Rancangan awalnya 16 tabel. Sekarang ada 15: 14 dari rancangan itu, ditambah `agent_usage` untuk batas harian. `users`, `inbound_messages`, dan kolom `approvals.user_id` belum ada karena demo tidak memakai login. Semua tabel data usaha memiliki `business_id`, walaupun tidak selalu ditulis di kolom penting.
+Rancangan awalnya 16 tabel. Sekarang juga ada 16: 15 dari rancangan itu, ditambah `agent_usage` untuk batas harian. `users` dan kolom `approvals.user_id` belum ada karena demo tidak memakai login. Semua tabel data usaha memiliki `business_id`, walaupun tidak selalu ditulis di kolom penting.
 
 | Tabel | Kolom penting |
 | --- | --- |

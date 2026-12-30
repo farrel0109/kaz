@@ -71,7 +71,7 @@ LLM yang memilih urutan tool. Jangan menulis urutannya secara tetap di kode.
 
 ## Struktur folder
 
-`backend` berisi mesin kas dan agen yang berjalan di latar belakang. `frontend` berisi satu halaman utama. Persetujuan dan eksekutor ada di `ApprovalService`, terpisah dari agen. Balasan pelanggan dan pencatatan pembayaran belum dibuat.
+`backend` berisi mesin kas dan agen yang berjalan di latar belakang. `frontend` berisi satu halaman utama. Persetujuan dan eksekutor ada di `ApprovalService`, terpisah dari agen. Balasan pelanggan ada di `ReplyService`. Pencatatan pembayaran belum dibuat.
 
 ```text
 backend/KaZ.Api      API, agen, mesin kas, eksekutor

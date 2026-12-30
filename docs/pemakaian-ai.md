@@ -28,10 +28,11 @@ Setiap bantuan AI dicatat di sini. Kolom peninjau diisi oleh anggota tim yang me
 | 30 Desember 2026 | Claude | Menyusun draf `docs/keputusan.md`. Belum ditinjau dan belum disetujui tim | |
 | 30 Desember 2026 | Claude | Menulis pembersihan sesi demo, batas sesi per IP, batas jalan agen per sesi dan per hari, pemulihan run yang terputus, health check, migration `AgentUsage`, Dockerfile, GitHub Actions, dan `docs/deploy.md`, beserta test-nya | |
 | 30 Desember 2026 | Claude | Menjalankan skenario demo 3 kali dengan Gemini asli untuk commit c669540 (2 dari 3 selesai) dan mencatat log di docs/uji-agen.md | |
+| 30 Desember 2026 | Claude | Menulis balasan pelanggan, janji bayar, dan rencana lanjutan: `ReplyService`, `PromiseProposer`, migration `InboundMessages`, `CustomerReply.tsx`, beserta 10 test. Menjalankan skenario demo lengkap 1 kali dengan Gemini asli dan mencatat log di docs/uji-agen.md | |
 
 ## File yang ditulis Claude
 
-Sampai commit c669540, **seluruh kode fitur di `backend` dan `frontend` ditulis Claude** atas permintaan tim. Tim memberi keputusan, aturan produk, dan persetujuan. Kolom peninjau di atas masih kosong, jadi belum ada kode yang tercatat sudah ditinjau tim.
+Sampai balasan pelanggan dibuat, **seluruh kode fitur di `backend` dan `frontend` ditulis Claude** atas permintaan tim. Tim memberi keputusan, aturan produk, dan persetujuan. Kolom peninjau di atas masih kosong, jadi belum ada kode yang tercatat sudah ditinjau tim.
 
 ### Logika inti
 
@@ -48,6 +49,8 @@ File ini menentukan perilaku agen, hitungan uang, dan kendali manusia. Tinjau ba
 | `Services/Agent/AgentService.cs` | Mulai run, simpan rencana, penolakan, dan batas pemakaian |
 | `Services/Agent/CodeNames.cs` | Penyamaran nama sebelum dikirim ke LLM |
 | `Services/ApprovalService.cs` | Persetujuan dan eksekutor |
+| `Services/Agent/PromiseProposer.cs` | Usulan tanggal janji dari balasan pelanggan |
+| `Services/ReplyService.cs` | Konfirmasi janji bayar dan rencana lanjutan |
 | `Services/ActionContent.cs` | Isi pesan dan hash persetujuan |
 | `Repositories/AgentRepository.cs` | Penguncian run, versi rencana, dan hitungan harian |
 | `Repositories/ApprovalRepository.cs` | Penguncian rencana saat disetujui dan dijalankan |
