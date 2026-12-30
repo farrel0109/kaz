@@ -10,6 +10,7 @@ KaZ (nama sementara) adalah aplikasi web berisi agen AI yang membantu pemilik gr
 
 - [docs/rancangan.md](docs/rancangan.md): skenario, alur agen, arsitektur, tool, skema database, batas MVP
 - [docs/keputusan.md](docs/keputusan.md): keputusan arsitektur, diisi oleh tim
+- [docs/deploy.md](docs/deploy.md): environment variable, Docker, dan health check
 - [docs/pemakaian-ai.md](docs/pemakaian-ai.md): log bantuan AI
 
 ## Aturan sesi

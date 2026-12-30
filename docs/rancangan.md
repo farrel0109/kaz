@@ -76,7 +76,9 @@ Folder: `backend/KaZ.Api`, `backend/KaZ.Tests`, `frontend`, `docs`.
 
 Antreannya di memori. Run yang terputus saat aplikasi mati ditandai gagal ketika aplikasi hidup lagi, jadi aplikasi hanya boleh berjalan satu proses.
 
-Setiap `POST /api/demo-session` membuat usaha demo baru yang berlaku 12 jam. Pembersihan sesi yang sudah lewat belum dibuat.
+Setiap `POST /api/demo-session` membuat usaha demo baru yang berlaku 12 jam. Sesi yang sudah lewat dihapus otomatis beserta semua datanya.
+
+Pembuatan sesi dibatasi per IP, dan jalan agen dibatasi per sesi dan per hari untuk seluruh aplikasi. Usulan aturan tidak dihitung sebagai jalan agen. Semua angkanya ada di bagian `Demo` di konfigurasi, dan penjelasannya di [deploy.md](deploy.md).
 
 ## Tool agen
 
@@ -124,7 +126,7 @@ Batasnya: hanya nama yang ada di database yang dikenali. Singkatan, salah ketik,
 
 ## Skema database
 
-Rancangannya 16 tabel, dan 14 sudah dibuat. `users`, `inbound_messages`, dan kolom `approvals.user_id` belum ada karena demo tidak memakai login. Semua tabel data usaha memiliki `business_id`, walaupun tidak selalu ditulis di kolom penting.
+Rancangan awalnya 16 tabel. Sekarang ada 15: 14 dari rancangan itu, ditambah `agent_usage` untuk batas harian. `users`, `inbound_messages`, dan kolom `approvals.user_id` belum ada karena demo tidak memakai login. Semua tabel data usaha memiliki `business_id`, walaupun tidak selalu ditulis di kolom penting.
 
 | Tabel | Kolom penting |
 | --- | --- |
@@ -144,6 +146,7 @@ Rancangannya 16 tabel, dan 14 sudah dibuat. `users`, `inbound_messages`, dan kol
 | `inbound_messages` | id, invoice_id, body, proposed_date, confirmed_at |
 | `agent_runs` | id, goal_id, trigger, status, started_at, finished_at |
 | `agent_steps` | id, run_id, step_no, tool_name, input, output, duration_ms, token_count, model |
+| `agent_usage` | day, run_count. Tidak punya `business_id`, karena berlaku untuk seluruh aplikasi |
 
 - Jenis aksi: `COLLECT_INVOICE`, `POSTPONE_PO`, `PARTIAL_PAY_PO`.
 - Status aksi: `PENDING`, `APPROVED`, `REJECTED`, `EXECUTED`, `FAILED`. `FAILED` belum dipakai, karena aksi yang tidak lolos pemeriksaan tidak dijalankan.

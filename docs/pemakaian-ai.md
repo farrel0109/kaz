@@ -25,3 +25,43 @@ Setiap bantuan AI dicatat di sini. Kolom peninjau diisi oleh anggota tim yang me
 | 30 Desember 2026 | Claude | Membuat halaman utama tahap 3B (React) dan memeriksanya di 390 px dan 1280 px, dengan keyboard, dan dengan Gemini asli | |
 | 30 Desember 2026 | Claude | Mengganti alasan bebas dari LLM dengan kode alasan yang diperiksa ke data, melindungi PO barang terlaris, menambah test, lalu menjalankan 9 percobaan Gemini asli untuk commit 082f511 (9 dari 9 berhasil) | |
 | 30 Desember 2026 | Claude | Menulis kode tahap 4: persetujuan per aksi, eksekutor ke kotak uji, migration `ApprovalsAndMessages`, tombol Setuju dan Jalankan rencana, beserta test-nya, lalu memeriksa alurnya di halaman dan lewat API langsung | |
+| 30 Desember 2026 | Claude | Menyusun draf `docs/keputusan.md`. Belum ditinjau dan belum disetujui tim | |
+| 30 Desember 2026 | Claude | Menulis pembersihan sesi demo, batas sesi per IP, batas jalan agen per sesi dan per hari, pemulihan run yang terputus, health check, migration `AgentUsage`, Dockerfile, GitHub Actions, dan `docs/deploy.md`, beserta test-nya | |
+| 30 Desember 2026 | Claude | Menjalankan skenario demo 3 kali dengan Gemini asli untuk commit c669540 (2 dari 3 selesai) dan mencatat log di docs/uji-agen.md | |
+
+## File yang ditulis Claude
+
+Sampai commit c669540, **seluruh kode fitur di `backend` dan `frontend` ditulis Claude** atas permintaan tim. Tim memberi keputusan, aturan produk, dan persetujuan. Kolom peninjau di atas masih kosong, jadi belum ada kode yang tercatat sudah ditinjau tim.
+
+### Logika inti
+
+File ini menentukan perilaku agen, hitungan uang, dan kendali manusia. Tinjau bagian ini lebih dulu.
+
+| File di `backend/KaZ.Api` | Isi |
+| --- | --- |
+| `Services/CashEngine.cs` | Proyeksi dan simulasi kas |
+| `Services/Agent/PlanPolicy.cs` | Aturan rencana yang boleh diajukan |
+| `Services/Agent/AgentRunner.cs` | Putaran agen, batas tool, dan instruksi untuk LLM |
+| `Services/Agent/AgentTools.cs` | Tool yang bisa dipanggil agen |
+| `Services/Agent/ActionReasons.cs` | Kode alasan dan pemeriksaannya |
+| `Services/Agent/RuleProposer.cs` | Usulan aturan dari penolakan |
+| `Services/Agent/AgentService.cs` | Mulai run, simpan rencana, penolakan, dan batas pemakaian |
+| `Services/Agent/CodeNames.cs` | Penyamaran nama sebelum dikirim ke LLM |
+| `Services/ApprovalService.cs` | Persetujuan dan eksekutor |
+| `Services/ActionContent.cs` | Isi pesan dan hash persetujuan |
+| `Repositories/AgentRepository.cs` | Penguncian run, versi rencana, dan hitungan harian |
+| `Repositories/ApprovalRepository.cs` | Penguncian rencana saat disetujui dan dijalankan |
+| `Data/AppDbContext.cs` | Pemisahan data usaha dan batasan database |
+| `Data/CurrentBusiness.cs` | `business_id` dari token |
+| `Data/JobBusiness.cs` | `business_id` untuk proses latar belakang |
+
+### Pendukung
+
+- **Backend:** `Program.cs`, `appsettings.json`, semua file lain di `Contracts`, `Controllers`, `Data` (termasuk `Migrations`), `Models`, `Repositories`, dan `Services`
+- **Test:** semua file di `backend/KaZ.Tests`, kecuali `UnitTest1.cs`
+- **Frontend:** semua file di `frontend/src`, `frontend/index.html`, dan `frontend/vite.config.ts`
+- **Lainnya:** `Dockerfile`, `.dockerignore`, `.github/workflows/ci.yml`, `CLAUDE.md`, dan dokumen di `docs`
+
+### Bukan tulisan Claude
+
+Berasal dari templat bawaan: `WeatherForecast.cs`, `WeatherForecastController.cs`, `UnitTest1.cs`, `KaZ.Api.http`, `launchSettings.json`, `.gitignore`, `frontend/README.md`, serta pengaturan TypeScript dan oxlint. File proyek dan `package.json` juga dari templat, dengan paket yang ditambahkan Claude.
