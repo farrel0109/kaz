@@ -18,7 +18,7 @@ export function RecordBook({ client, records, today, isLocked, onChanged }: Prop
   const shared = { client, today, isLocked, onChanged }
   const form = (close: () => void, onSaved: (message: string) => Promise<void>) => ({ client, today, isLocked, onSaved, onCancel: close })
   return (
-    <section className="sheet sheet-actions" aria-labelledby="records-title">
+    <section id="catatan" className="records" aria-labelledby="records-title">
       <h2 id="records-title">Catatan usaha</h2>
 
       <Group
@@ -85,7 +85,7 @@ function Group({ title, note, addLabel, isLocked, onChanged, form, children }: G
   }
 
   return (
-    <section className="record-group" aria-labelledby={id}>
+    <section className="panel record-group" aria-labelledby={id}>
       <h3 id={id}>{title}</h3>
       <p className="small">{note}</p>
       <ul>{children}</ul>

@@ -30,6 +30,8 @@ Setiap bantuan AI dicatat di sini. Kolom peninjau diisi oleh anggota tim yang me
 | 30 Desember 2026 | Claude | Menjalankan skenario demo 3 kali dengan Gemini asli untuk commit c669540 (2 dari 3 selesai) dan mencatat log di docs/uji-agen.md | |
 | 30 Desember 2026 | Claude | Menulis balasan pelanggan, janji bayar, dan rencana lanjutan: `ReplyService`, `PromiseProposer`, migration `InboundMessages`, `CustomerReply.tsx`, beserta 10 test. Menjalankan skenario demo lengkap 1 kali dengan Gemini asli dan mencatat log di docs/uji-agen.md | |
 | 30 Desember 2026 | Claude | Menulis fitur pendukung di branch `fitur-data`: form invoice, PO, dan perkiraan kas, tombol "Sudah dibayar", dan tombol "Buka di WhatsApp", beserta 41 test. Memeriksa alurnya di browser dengan 4 kali jalan agen memakai Gemini asli. Memperbarui batas AI di `CLAUDE.md` sesuai jawaban panitia yang disampaikan tim | |
+| 30 Desember 2026 | Claude | Mengubah seluruh tampilan frontend menjadi dashboard gelap menurut contoh gambar dari tim: grafik kas harian, kalender dengan rincian per hari, navigasi bagian, dan halaman awal. Grafik memakai endpoint proyeksi dan simulasi yang sudah ada, tanpa perubahan backend. Memeriksa halaman di 390, 820, 1024, dan 1440 px, kontras teks, dan alur menyetujui, menjalankan rencana, serta mencatat pembayaran, dengan 1 kali jalan agen memakai Gemini asli. Logika di `cashDays.ts` belum punya test otomatis | |
+| 30 Desember 2026 | Claude | Memasang font Outfit (paket `@fontsource-variable/outfit`, lisensi OFL) dan memakainya di seluruh halaman, lalu memeriksa tata letak di 320, 390, 820, dan 1440 px. Menambah teks lisensinya ke hasil build, mengukur kontras semua teks, dan memperbaiki satu warna di kalender yang kurang dari 4,5:1 | |
 
 ## File yang ditulis Claude
 
@@ -69,4 +71,4 @@ File ini menentukan perilaku agen, hitungan uang, dan kendali manusia. Tinjau ba
 
 ### Bukan tulisan Claude
 
-Berasal dari templat bawaan: `WeatherForecast.cs`, `WeatherForecastController.cs`, `UnitTest1.cs`, `KaZ.Api.http`, `launchSettings.json`, `.gitignore`, `frontend/README.md`, serta pengaturan TypeScript dan oxlint. File proyek dan `package.json` juga dari templat, dengan paket yang ditambahkan Claude.
+Berasal dari templat bawaan: `WeatherForecast.cs`, `WeatherForecastController.cs`, `UnitTest1.cs`, `KaZ.Api.http`, `launchSettings.json`, `.gitignore`, `frontend/README.md`, serta pengaturan TypeScript dan oxlint. Font Outfit dan `frontend/public/outfit-LICENSE.txt` berasal dari The Outfit Project Authors. File proyek dan `package.json` juga dari templat, dengan paket yang ditambahkan Claude.

@@ -57,6 +57,18 @@ export interface Dashboard {
   latestRun: { id: string; status: RunStatus } | null
 }
 
+export interface DailyCash {
+  date: string
+  cash: number
+  certainCash: number
+  certainAndPromisedCash: number
+}
+
+export interface Projection {
+  atTarget: DailyCash
+  days: DailyCash[]
+}
+
 export interface Invoice {
   id: string
   customerId: string
@@ -195,6 +207,9 @@ export function createClient(token: string, onExpired: () => void) {
       )
       return { invoices, purchaseOrders, cashEntries }
     },
+    getProjection: (signal?: AbortSignal) => guard(request<Projection>('cash-projection', token, { signal })),
+    simulate: (actions: Pick<PlanAction, 'type' | 'targetId' | 'date'>[]) =>
+      guard(post<Projection>('cash-simulation', token, { actions })),
     addInvoice: (invoice: NewInvoice) => guard(post<{ id: string }>('invoices', token, invoice)),
     addPurchaseOrder: (po: NewPurchaseOrder) => guard(post<{ id: string }>('purchase-orders', token, po)),
     addCashForecast: (entry: NewCashForecast) => guard(post<{ id: string }>('cash-entries', token, entry)),

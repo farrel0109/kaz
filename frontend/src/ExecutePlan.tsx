@@ -37,7 +37,14 @@ export function ExecutePlan({ client, plan, isLocked, onChanged }: Props) {
       <h3 tabIndex={-1} ref={titleRef}>
         {isExecuted ? `${total} pesan siap di kotak uji` : `${approved} dari ${total} aksi disetujui`}
       </h3>
-      <p>
+      {!isExecuted && (
+        <div className="progress" aria-hidden="true">
+          {plan.actions.map((action) => (
+            <i key={action.id} className={action.status === 'APPROVED' ? 'is-done' : undefined} />
+          ))}
+        </div>
+      )}
+      <p className="measure">
         {isExecuted
           ? 'KaZ tidak mengirim pesan. Buka pesannya di WhatsApp, lalu pilih penerima dan kirim sendiri. Jika pelanggan membalas, catat di kartunya. Kas nyata baru berubah setelah Anda menekan "Sudah dibayar" di Catatan usaha.'
           : 'Pesan hanya disimpan di kotak uji KaZ. Setelah itu Anda bisa membukanya di WhatsApp dan mengirimnya sendiri.'}

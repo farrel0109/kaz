@@ -108,6 +108,7 @@ export function ActionCard({ client, action, today, isPaid, isLocked, onChanged,
         </details>
       )}
 
+      {isExecuted && <p className="state state-yes decide">Sudah dijalankan</p>}
       {isExecuted && !isPaid && action.message && (
         <div className="buttons">
           <a
@@ -122,13 +123,7 @@ export function ActionCard({ client, action, today, isPaid, isLocked, onChanged,
         </div>
       )}
 
-      {isRejected && <p className="stamp">Ditolak</p>}
-      {isApproved && (
-        <p className="stamp stamp-ink" tabIndex={-1} ref={hasJustApproved ? focusOnMount : undefined}>
-          Disetujui
-        </p>
-      )}
-      {isExecuted && <p className="stamp stamp-ink">Sudah dijalankan</p>}
+      {isRejected && <p className="state state-no decide">Ditolak</p>}
       {isExecuted && !isPaid && action.type === 'COLLECT_INVOICE' && (
         <CustomerReply
           client={client}
@@ -140,18 +135,25 @@ export function ActionCard({ client, action, today, isPaid, isLocked, onChanged,
         />
       )}
 
-      {!isRejected && !isExecuted && !isAsking && (
-        <div className="buttons">
-          <button
-            type="button"
-            className="button button-reject"
-            aria-describedby={`${id}-title`}
-            disabled={isLocked || isSending}
-            onClick={() => setIsAsking(true)}
-          >
-            Tolak
-          </button>
-          {action.status === 'PENDING' && action.contentHash && (
+      {!isRejected && !isExecuted && (isApproved || !isAsking) && (
+        <div className="buttons decide">
+          {isApproved && (
+            <p className="state state-yes" tabIndex={-1} ref={hasJustApproved ? focusOnMount : undefined}>
+              Disetujui
+            </p>
+          )}
+          {!isAsking && (
+            <button
+              type="button"
+              className="button button-reject"
+              aria-describedby={`${id}-title`}
+              disabled={isLocked || isSending}
+              onClick={() => setIsAsking(true)}
+            >
+              Tolak
+            </button>
+          )}
+          {!isAsking && action.status === 'PENDING' && action.contentHash && (
             <button
               type="button"
               className="button button-main"

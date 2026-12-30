@@ -32,7 +32,7 @@ export function MarkPaid({ isPaid, isLocked, name, question, effect, onPay, onCh
 
   if (isPaid)
     return (
-      <p className="stamp stamp-ink" tabIndex={-1} ref={hasJustPaid ? focusOnMount : undefined}>
+      <p className="state state-yes decide" tabIndex={-1} ref={hasJustPaid ? focusOnMount : undefined}>
         Lunas
       </p>
     )
@@ -55,7 +55,7 @@ export function MarkPaid({ isPaid, isLocked, name, question, effect, onPay, onCh
           </div>
         </div>
       ) : (
-        <div className="buttons">
+        <div className="buttons decide">
           <button
             type="button"
             className="button"

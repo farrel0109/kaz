@@ -1,13 +1,23 @@
-import { rupiah, signedRupiah } from './format'
+import type { DailyCash } from './api'
+import { CashChart } from './CashChart'
+import { rupiah, shortDate, signedRupiah } from './format'
 
 /** Skenario acuan di docs/rancangan.md, sama dengan data yang dibuat untuk sesi demo. */
-const example = [
-  ['Uang masuk yang diperkirakan', 8_000_000],
-  ['Operasional', -4_000_000],
-  ['Bayar dua PO ke supplier', -18_000_000],
-  ['Gaji karyawan', -18_000_000],
-] as const
 const openingCash = 20_000_000
+const example: { label: string; flows: [day: number, amount: number][] }[] = [
+  { label: 'Uang masuk yang diperkirakan', flows: [[18, 8_000_000]] },
+  { label: 'Operasional', flows: [[15, -4_000_000]] },
+  { label: 'Bayar dua PO ke supplier', flows: [[20, -12_000_000], [22, -6_000_000]] },
+  { label: 'Gaji karyawan', flows: [[25, -18_000_000]] },
+]
+const start = 10
+const target = 25
+const flows = example.flatMap((row) => row.flows)
+const days: DailyCash[] = Array.from({ length: target - start + 1 }, (_, i) => {
+  const cash = flows.filter(([day]) => day <= start + i).reduce((sum, [, amount]) => sum + amount, openingCash)
+  return { date: `2027-01-${start + i}`, cash, certainCash: cash, certainAndPromisedCash: cash }
+})
+const targetDate = days[days.length - 1].date
 
 interface Props {
   isOpening: boolean
@@ -16,7 +26,6 @@ interface Props {
 }
 
 export function StartPage({ isOpening, notice, onOpen }: Props) {
-  const total = example.reduce((sum, [, amount]) => sum + amount, openingCash)
   return (
     <main className="start">
       <div className="start-intro">
@@ -35,22 +44,25 @@ export function StartPage({ isOpening, notice, onOpen }: Props) {
         </p>
       </div>
 
-      <section className="sheet example" aria-labelledby="example-title">
-        <h2 id="example-title">Kasus di demo, 10 sampai 25 Januari</h2>
+      <section className="panel example" aria-labelledby="example-title">
+        <h2 id="example-title">
+          Kasus di demo, {start} sampai {shortDate(targetDate)}
+        </h2>
+        <CashChart days={days} baseline={null} realCash={openingCash} targetDate={targetDate} minimumCash={0} active={targetDate} />
         <dl className="sums">
           <div>
             <dt>Kas hari ini</dt>
             <dd>{rupiah(openingCash)}</dd>
           </div>
-          {example.map(([label, amount]) => (
+          {example.map(({ label, flows: own }) => (
             <div key={label}>
               <dt>{label}</dt>
-              <dd>{signedRupiah(amount)}</dd>
+              <dd>{signedRupiah(own.reduce((sum, [, amount]) => sum + amount, 0))}</dd>
             </div>
           ))}
           <div className="sums-total">
             <dt>Sisa kas</dt>
-            <dd className="is-short">{rupiah(total)}</dd>
+            <dd className="is-short">{rupiah(days[days.length - 1].cash)}</dd>
           </div>
         </dl>
       </section>

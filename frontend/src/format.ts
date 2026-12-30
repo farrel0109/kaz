@@ -8,6 +8,13 @@ export const withMinus = (text: string) => text.replaceAll('-Rp', '\u2212Rp')
 
 export const rupiah = (amount: number) => `${amount < 0 ? '\u2212' : ''}Rp${number.format(Math.abs(amount))}`
 
+/** Untuk sumbu dan balon grafik: 12 jt, 1,5 M. Nilai lengkapnya selalu ada di rincian hari. */
+export function compactRupiah(amount: number) {
+  const [unit, name] = Math.abs(amount) >= 1e9 ? [1e9, ' M'] : Math.abs(amount) >= 1e6 ? [1e6, ' jt'] : Math.abs(amount) >= 1e3 ? [1e3, ' rb'] : [1, '']
+  const text = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(Math.abs(amount) / unit)
+  return `${amount < 0 ? '\u2212' : ''}${text}${name}`
+}
+
 export const signedRupiah = (amount: number) => (amount > 0 ? `+${rupiah(amount)}` : rupiah(amount))
 
 /** Hanya angka bulat, dengan atau tanpa titik ribuan. "7.5" ditolak, supaya tidak dibaca sebagai 75. */
@@ -25,6 +32,14 @@ export const whatsAppLink = (message: string) => `https://wa.me/?text=${encodeUR
 export function shortDate(iso: string, withYear = false) {
   const [year, month, day] = iso.split('-').map(Number)
   return `${day} ${months[month - 1]}${withYear ? ` ${year}` : ''}`
+}
+
+const longMonths = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
+
+/** Dari YYYY-MM. */
+export function monthTitle(month: string) {
+  const [year, number] = month.split('-').map(Number)
+  return `${longMonths[number - 1]} ${year}`
 }
 
 export const actionTitle = ({ type, targetName }: PlanAction) =>
