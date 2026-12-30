@@ -6,7 +6,6 @@ import { useSend } from './useSend'
 interface FormProps {
   client: Client
   today: string
-  isLocked: boolean
   onSaved: (message: string) => Promise<void>
   onCancel: () => void
 }
@@ -15,7 +14,7 @@ const NEW = 'new'
 const BAD_AMOUNT = 'Tulis nominal dalam rupiah tanpa koma, misalnya 7.000.000.'
 const NAME_LENGTH = 60
 
-export function InvoiceForm({ client, isLocked, onSaved, onCancel, invoices }: FormProps & { invoices: Invoice[] }) {
+export function InvoiceForm({ client, onSaved, onCancel, invoices }: FormProps & { invoices: Invoice[] }) {
   const customers = unique(invoices.map((i) => [i.customerId, i.customerName]))
   const [customerId, setCustomerId] = useState(customers[0]?.[0] ?? NEW)
   const { isSending, error, setError, send } = useSend()
@@ -33,7 +32,7 @@ export function InvoiceForm({ client, isLocked, onSaved, onCancel, invoices }: F
   }
 
   return (
-    <Slip title="Invoice baru" save="Simpan invoice" {...{ isSending, isLocked, error, onCancel }} onSubmit={save}>
+    <Slip title="Invoice baru" save="Simpan invoice" {...{ isSending, error, onCancel }} onSubmit={save}>
       <Party label="Pelanggan" newLabel="Pelanggan baru" parties={customers} value={customerId} onChange={setCustomerId} />
       {customerId === NEW && (
         <>
@@ -49,7 +48,7 @@ export function InvoiceForm({ client, isLocked, onSaved, onCancel, invoices }: F
   )
 }
 
-export function PurchaseOrderForm({ client, isLocked, onSaved, onCancel, purchaseOrders }: FormProps & { purchaseOrders: PurchaseOrder[] }) {
+export function PurchaseOrderForm({ client, onSaved, onCancel, purchaseOrders }: FormProps & { purchaseOrders: PurchaseOrder[] }) {
   const suppliers = unique(purchaseOrders.map((p) => [p.supplierId, p.supplierName]))
   const [supplierId, setSupplierId] = useState(suppliers[0]?.[0] ?? NEW)
   const { isSending, error, setError, send } = useSend()
@@ -75,7 +74,7 @@ export function PurchaseOrderForm({ client, isLocked, onSaved, onCancel, purchas
   }
 
   return (
-    <Slip title="PO baru" save="Simpan PO" {...{ isSending, isLocked, error, onCancel }} onSubmit={save}>
+    <Slip title="PO baru" save="Simpan PO" {...{ isSending, error, onCancel }} onSubmit={save}>
       <Party label="Supplier" newLabel="Supplier baru" parties={suppliers} value={supplierId} onChange={setSupplierId} />
       {supplierId === NEW && (
         <>
@@ -94,7 +93,7 @@ export function PurchaseOrderForm({ client, isLocked, onSaved, onCancel, purchas
   )
 }
 
-export function CashForm({ client, today, isLocked, onSaved, onCancel }: FormProps) {
+export function CashForm({ client, today, onSaved, onCancel }: FormProps) {
   const [direction, setDirection] = useState<CashEntry['direction']>('In')
   const { isSending, error, setError, send } = useSend()
 
@@ -112,7 +111,7 @@ export function CashForm({ client, today, isLocked, onSaved, onCancel }: FormPro
   }
 
   return (
-    <Slip title="Perkiraan kas baru" save="Simpan perkiraan" {...{ isSending, isLocked, error, onCancel }} onSubmit={save}>
+    <Slip title="Perkiraan kas baru" save="Simpan perkiraan" {...{ isSending, error, onCancel }} onSubmit={save}>
       <Field label="Jenis">
         {(id) => (
           <select id={id} value={direction} onChange={(e) => setDirection(e.target.value as CashEntry['direction'])} autoFocus>
@@ -147,14 +146,13 @@ interface SlipProps {
   title: string
   save: string
   isSending: boolean
-  isLocked: boolean
   error: string | null
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
   onCancel: () => void
   children: ReactNode
 }
 
-function Slip({ title, save, isSending, isLocked, error, onSubmit, onCancel, children }: SlipProps) {
+function Slip({ title, save, isSending, error, onSubmit, onCancel, children }: SlipProps) {
   const id = useId()
   return (
     <form className="slip" onSubmit={onSubmit} aria-labelledby={id}>
@@ -164,7 +162,7 @@ function Slip({ title, save, isSending, isLocked, error, onSubmit, onCancel, chi
         {error}
       </p>
       <div className="buttons">
-        <button type="submit" className="button button-main" disabled={isSending || isLocked}>
+        <button type="submit" className="button button-main" disabled={isSending}>
           {isSending ? 'Menyimpan…' : save}
         </button>
         <button type="button" className="button button-plain" disabled={isSending} onClick={onCancel}>

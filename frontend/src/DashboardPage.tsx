@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ActionCard } from './ActionCard'
 import { type AgentRun, type Client, type Dashboard, messageOf, type Plan, type PlanAction, type Projection, type Records } from './api'
 import { countedActions } from './cashDays'
@@ -8,6 +8,8 @@ import { rupiah, shortDate } from './format'
 import { Rail } from './Rail'
 import { RecordBook } from './RecordBook'
 import { RunLog } from './RunLog'
+
+const RECHECK_POLL_MS = 1000
 
 interface Props {
   client: Client
@@ -19,7 +21,7 @@ export function DashboardPage({ client, onLeave }: Props) {
   const [records, setRecords] = useState<Records | null>(null)
   const [projections, setProjections] = useState<Projections>({ withoutAction: null, withPlan: null })
   const [error, setError] = useState<string | null>(null)
-  const [run, setRun] = useState<{ id: string; isLive: boolean } | null>(null)
+  const [run, setRun] = useState<{ id: string; isLive: boolean; isAutomatic?: boolean } | null>(null)
   const [isRunning, setIsRunning] = useState(false)
   const [failure, setFailure] = useState<{ message: string; canRetry: boolean } | null>(null)
   const resultRef = useRef<HTMLHeadingElement>(null)
@@ -59,6 +61,34 @@ export function DashboardPage({ client, onLeave }: Props) {
     return () => abort.abort()
   }, [load, resume])
 
+  const adoptAutomaticRun = useEffectEvent((dashboard: Dashboard) => {
+    const latest = dashboard.latestRun
+    if (!latest || latest.id === run?.id) return
+    const isLive = latest.status === 'Running'
+    setFailure(null)
+    setRun({ id: latest.id, isLive, isAutomatic: true })
+    setIsRunning(isLive)
+  })
+
+  // Setelah data berubah, server menunggu sebentar lalu memutuskan sendiri apakah agen perlu berjalan.
+  const isWaiting = data?.isRecheckPending === true && !isRunning
+  useEffect(() => {
+    if (!isWaiting) return
+    const abort = new AbortController()
+    let timer = window.setTimeout(poll, RECHECK_POLL_MS)
+    async function poll() {
+      const dashboard = await load(abort.signal)
+      // Data yang dibatalkan tidak pernah sampai ke sini, karena load menjawab null.
+      if (dashboard) adoptAutomaticRun(dashboard)
+      if (abort.signal.aborted) return
+      timer = window.setTimeout(poll, RECHECK_POLL_MS)
+    }
+    return () => {
+      abort.abort()
+      window.clearTimeout(timer)
+    }
+  }, [isWaiting, load])
+
   function follow(runId: string) {
     setFailure(null)
     setRun({ id: runId, isLive: true })
@@ -83,7 +113,8 @@ export function DashboardPage({ client, onLeave }: Props) {
     if (!run?.isLive) return
     await load()
     setIsRunning(false)
-    if (!finished.message) resultRef.current?.focus()
+    // Run otomatis tidak boleh merebut fokus, karena pemilik mungkin sedang mengisi form lain.
+    if (!finished.message && !run.isAutomatic) resultRef.current?.focus()
   }
 
   if (!data || !records) {
@@ -181,11 +212,23 @@ export function DashboardPage({ client, onLeave }: Props) {
                 {error}
               </p>
             )}
+            {data.limitWarning && !isRunning && (
+              <div className="notice" role="alert">
+                <h3>Kas perlu perhatian</h3>
+                <p>{data.limitWarning}</p>
+              </div>
+            )}
             {isOutdated && !isRunning && (
               <p className="notice" role="status">
-                Data berubah sejak rencana versi {plan.version} dibuat, jadi rencana itu tidak berlaku lagi. Susun ulang rencana.
+                Data berubah sejak rencana versi {plan.version} dibuat, jadi rencana itu tidak berlaku lagi.{' '}
+                {data.withoutAction.status === 'Enough'
+                  ? 'Target tercapai tanpa rencana itu.'
+                  : !data.isRecheckPending && !data.limitWarning && 'Susun ulang rencana.'}
               </p>
             )}
+            <p className="working" role="status" hidden={!isWaiting}>
+              Data berubah. Kas dihitung ulang sebentar lagi
+            </p>
             {!isOnTrack && (
               <button
                 type="button"
@@ -202,6 +245,11 @@ export function DashboardPage({ client, onLeave }: Props) {
             {hasActions && (
               <section id="aksi" className="panel" aria-labelledby="actions-title">
                 <h2 id="actions-title">Aksi di rencana versi {plan.version}</h2>
+                {data.replacedNotice && !isRunning && (
+                  <p className="notice" role="status">
+                    {data.replacedNotice}
+                  </p>
+                )}
                 <p className="ledger-line">
                   <span>
                     Kas {shortDate(goal.targetDate)} {plan.cashBefore === null ? 'tanpa tindakan' : 'dengan aksi yang sudah dijalankan'}
@@ -239,7 +287,6 @@ export function DashboardPage({ client, onLeave }: Props) {
           client={client}
           records={records}
           today={data.today}
-          isLocked={isRunning}
           onChanged={async () => {
             // Kegagalan lama belum tentu berlaku untuk data yang baru.
             setFailure(null)

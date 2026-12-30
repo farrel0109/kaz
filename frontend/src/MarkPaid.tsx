@@ -3,7 +3,6 @@ import { useSend } from './useSend'
 
 interface Props {
   isPaid: boolean
-  isLocked: boolean
   name: string
   question: string
   effect: string
@@ -12,7 +11,7 @@ interface Props {
 }
 
 /** Mencatat pembayaran setelah konfirmasi pemilik. Server menolak permintaan kedua untuk tagihan yang sama. */
-export function MarkPaid({ isPaid, isLocked, name, question, effect, onPay, onChanged }: Props) {
+export function MarkPaid({ isPaid, name, question, effect, onPay, onChanged }: Props) {
   const id = useId()
   const [isAsking, setIsAsking] = useState(false)
   const [hasJustPaid, setHasJustPaid] = useState(false)
@@ -46,7 +45,7 @@ export function MarkPaid({ isPaid, isLocked, name, question, effect, onPay, onCh
           </h5>
           <p>{effect}</p>
           <div className="buttons">
-            <button type="button" className="button button-main" disabled={isSending || isLocked} onClick={pay}>
+            <button type="button" className="button button-main" disabled={isSending} onClick={pay}>
               {isSending ? 'Mencatat…' : 'Ya, sudah dibayar'}
             </button>
             <button type="button" className="button button-plain" disabled={isSending} onClick={() => setIsAsking(false)}>
@@ -60,7 +59,6 @@ export function MarkPaid({ isPaid, isLocked, name, question, effect, onPay, onCh
             type="button"
             className="button"
             aria-label={`Sudah dibayar, ${name}`}
-            disabled={isLocked}
             onClick={() => setIsAsking(true)}
           >
             Sudah dibayar

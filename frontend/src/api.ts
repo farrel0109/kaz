@@ -55,6 +55,12 @@ export interface Dashboard {
   withoutAction: CashSummary
   plans: Plan[]
   latestRun: { id: string; status: RunStatus } | null
+  /** Data baru berubah dan pemeriksaan otomatisnya belum selesai. */
+  isRecheckPending: boolean
+  /** Kas kurang, tetapi jatah agen habis. */
+  limitWarning: string | null
+  /** Rencana terbaru membatalkan persetujuan yang sudah diberikan. */
+  replacedNotice: string | null
 }
 
 export interface DailyCash {
