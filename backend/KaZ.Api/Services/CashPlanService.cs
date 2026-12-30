@@ -4,7 +4,7 @@ namespace KaZ.Api.Services;
 
 public class CashPlanService(CashDataRepository repository)
 {
-    public async Task<CashResult> SimulateAsync(IReadOnlyList<PlanAction> actions, CancellationToken cancellationToken)
+    public async Task<CashResult> SimulateAsync(IReadOnlyList<ProposedAction> actions, CancellationToken cancellationToken)
     {
         var data = await repository.GetForActiveGoalAsync(cancellationToken);
         return data is null

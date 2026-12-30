@@ -1,5 +1,7 @@
+using System.Text.Json;
 using KaZ.Api.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace KaZ.Api.Data;
 
@@ -13,6 +15,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentBusine
     public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
     public DbSet<CashEntry> CashEntries => Set<CashEntry>();
     public DbSet<CashGoal> CashGoals => Set<CashGoal>();
+    public DbSet<OwnerRule> OwnerRules => Set<OwnerRule>();
+    public DbSet<Plan> Plans => Set<Plan>();
+    public DbSet<PlanAction> PlanActions => Set<PlanAction>();
+    public DbSet<AgentRun> AgentRuns => Set<AgentRun>();
+    public DbSet<AgentStep> AgentSteps => Set<AgentStep>();
 
     // Tanpa token nilainya Guid.Empty, sehingga kueri mengembalikan nol baris, bukan semua data.
     private Guid CurrentBusinessId => currentBusiness.BusinessId ?? Guid.Empty;
@@ -32,25 +39,39 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentBusine
 
         // Foreign key ikut membawa business_id, sehingga invoice atau PO tidak bisa menunjuk data usaha lain.
         // Restrict: data induk yang masih dipakai tidak bisa dihapus. Pembersihan sesi demo harus menghapus isinya dulu.
-        modelBuilder.Entity<Invoice>(invoice =>
-        {
-            invoice.HasOne<Customer>().WithMany()
-                .HasForeignKey(i => new { i.BusinessId, i.CustomerId })
-                .HasPrincipalKey(c => new { c.BusinessId, c.Id })
-                .OnDelete(DeleteBehavior.Restrict);
-            invoice.ToTable(t => t.HasCheckConstraint(
-                "ck_invoices_amount", "amount > 0 AND paid_amount >= 0 AND paid_amount <= amount"));
-        });
-        modelBuilder.Entity<PurchaseOrder>(po =>
-        {
-            po.HasOne<Supplier>().WithMany()
-                .HasForeignKey(p => new { p.BusinessId, p.SupplierId })
-                .HasPrincipalKey(s => new { s.BusinessId, s.Id })
-                .OnDelete(DeleteBehavior.Restrict);
-            po.ToTable(t => t.HasCheckConstraint("ck_purchase_orders_amount", "amount > 0"));
-        });
+        Reference<Invoice, Customer>(modelBuilder, nameof(Invoice.CustomerId));
+        Reference<PurchaseOrder, Supplier>(modelBuilder, nameof(PurchaseOrder.SupplierId));
+        Reference<OwnerRule, Customer>(modelBuilder, nameof(OwnerRule.CustomerId));
+        Reference<OwnerRule, Supplier>(modelBuilder, nameof(OwnerRule.SupplierId));
+        Reference<Plan, CashGoal>(modelBuilder, nameof(Plan.GoalId));
+        Reference<PlanAction, Plan>(modelBuilder, nameof(PlanAction.PlanId));
+        Reference<AgentRun, CashGoal>(modelBuilder, nameof(AgentRun.GoalId));
+        Reference<AgentStep, AgentRun>(modelBuilder, nameof(AgentStep.RunId));
+
+        modelBuilder.Entity<Invoice>().ToTable(t => t.HasCheckConstraint(
+            "ck_invoices_amount", "amount > 0 AND paid_amount >= 0 AND paid_amount <= amount"));
+        modelBuilder.Entity<PurchaseOrder>().ToTable(t => t.HasCheckConstraint("ck_purchase_orders_amount", "amount > 0"));
         modelBuilder.Entity<CashEntry>().ToTable(t => t.HasCheckConstraint("ck_cash_entries_amount", "amount > 0"));
         modelBuilder.Entity<CashGoal>().ToTable(t => t.HasCheckConstraint("ck_cash_goals_minimum_cash", "minimum_cash >= 0"));
+
+        modelBuilder.Entity<OwnerRule>().ToTable(t => t.HasCheckConstraint(
+            "ck_owner_rules_target", "num_nonnulls(customer_id, supplier_id) = 1"));
+        modelBuilder.Entity<Plan>().HasIndex(p => new { p.GoalId, p.Version }).IsUnique();
+        modelBuilder.Entity<PlanAction>(action =>
+        {
+            action.Property(a => a.ActionType).HasConversion(new UpperSnakeConverter<PlanActionType>());
+            action.Property(a => a.Status).HasConversion(new UpperSnakeConverter<PlanActionStatus>());
+            action.Property(a => a.Payload).HasColumnType("jsonb");
+            action.HasIndex(a => a.IdempotencyKey).IsUnique();
+        });
+        // Satu target hanya boleh punya satu agen yang berjalan, supaya versi rencana tidak bertabrakan.
+        modelBuilder.Entity<AgentRun>().HasIndex(r => r.GoalId).IsUnique().HasFilter("status = 'Running'");
+        modelBuilder.Entity<AgentStep>(step =>
+        {
+            step.Property(s => s.Input).HasColumnType("jsonb");
+            step.Property(s => s.Output).HasColumnType("jsonb");
+            step.HasIndex(s => new { s.RunId, s.StepNo }).IsUnique();
+        });
 
         var configureOwned = typeof(AppDbContext).GetMethod(
             nameof(ConfigureOwned),
@@ -62,6 +83,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentBusine
                 configureOwned.MakeGenericMethod(type).Invoke(this, [modelBuilder]);
         }
     }
+
+    private static void Reference<TChild, TParent>(ModelBuilder modelBuilder, string foreignKey)
+        where TChild : class, IBusinessOwned
+        where TParent : class, IBusinessOwned =>
+        modelBuilder.Entity<TChild>().HasOne<TParent>().WithMany()
+            .HasForeignKey(nameof(IBusinessOwned.BusinessId), foreignKey)
+            .HasPrincipalKey(nameof(IBusinessOwned.BusinessId), "Id")
+            .OnDelete(DeleteBehavior.Restrict);
+
+    /// <summary>Menyimpan enum seperti di rancangan, misalnya COLLECT_INVOICE.</summary>
+    private sealed class UpperSnakeConverter<T>() : ValueConverter<T, string>(
+        value => JsonNamingPolicy.SnakeCaseUpper.ConvertName(value.ToString()),
+        text => Enum.Parse<T>(text.Replace("_", ""), true))
+        where T : struct, Enum;
 
     private void ConfigureOwned<T>(ModelBuilder modelBuilder) where T : class, IBusinessOwned
     {

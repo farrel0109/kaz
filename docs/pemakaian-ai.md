@@ -14,3 +14,5 @@ Setiap bantuan AI dicatat di sini. Kolom peninjau diisi oleh anggota tim yang me
 | 30 Desember 2026 | Claude | Menulis kode tahap 1 kelompok E: endpoint GET invoice, PO, dan kas (Controller, Service, Repository), token demo khusus Development, unit test, dan uji langsung ke database lokal | |
 | 30 Desember 2026 | Claude | Mengubah aturan hapus data induk menjadi Restrict lewat migration `RestrictParentDelete`, beserta test-nya | |
 | 30 Desember 2026 | Claude | Menulis kode tahap 2: mesin kas (proyeksi harian, simulasi tiga aksi, peringatan), endpoint proyeksi dan simulasi, 19 unit test, serta tinjauan kode | |
+| 30 Desember 2026 | Claude | Menulis kode tahap 3A: tabel agen dan migration, klien Gemini, enam tool, putaran agen, aturan pemilik, endpoint, test dengan LLM palsu, serta tinjauan kode. Gemini asli belum dijalankan | |
+| 30 Desember 2026 | Claude | Memperbaiki agen: larangan aksi yang sudah ditolak, penyamaran potongan nama, dan waktu tunggu batas pemakaian Gemini, beserta test-nya | |

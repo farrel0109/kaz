@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace KaZ.Api.Controllers;
 
-public sealed record SimulationRequest(IReadOnlyList<PlanAction> Actions);
+public sealed record SimulationRequest(IReadOnlyList<ProposedAction> Actions);
 
 [ApiController]
 public class CashPlanController(CashPlanService service) : ControllerBase
@@ -17,7 +17,7 @@ public class CashPlanController(CashPlanService service) : ControllerBase
         RunAsync(request.Actions, cancellationToken);
 
     private async Task<ActionResult<CashProjection>> RunAsync(
-        IReadOnlyList<PlanAction> actions, CancellationToken cancellationToken)
+        IReadOnlyList<ProposedAction> actions, CancellationToken cancellationToken)
     {
         var result = await service.SimulateAsync(actions, cancellationToken);
         return result.Projection is null

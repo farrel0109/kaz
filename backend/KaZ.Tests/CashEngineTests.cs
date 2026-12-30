@@ -101,7 +101,7 @@ public class CashEngineTests
     {
         _poA.IsShipped = true;
 
-        AssertRejected("sudah dikirim", new PlanAction { Type = type, TargetId = _poA.Id, Date = Feb1 });
+        AssertRejected("sudah dikirim", new ProposedAction { Type = type, TargetId = _poA.Id, Date = Feb1 });
     }
 
     [Fact]
@@ -180,28 +180,28 @@ public class CashEngineTests
 
     [Fact]
     public void Invoice_yang_tidak_ada_ditolak() =>
-        AssertRejected("tidak ditemukan", new PlanAction { Type = PlanActionType.CollectInvoice, TargetId = Guid.NewGuid(), Date = Jan23 });
+        AssertRejected("tidak ditemukan", new ProposedAction { Type = PlanActionType.CollectInvoice, TargetId = Guid.NewGuid(), Date = Jan23 });
 
-    private CashProjection Project(params PlanAction[] actions)
+    private CashProjection Project(params ProposedAction[] actions)
     {
         var result = CashEngine.Simulate(_data, actions);
         Assert.Null(result.Error);
         return result.Projection!;
     }
 
-    private void AssertRejected(string expectedError, params PlanAction[] actions)
+    private void AssertRejected(string expectedError, params ProposedAction[] actions)
     {
         var result = CashEngine.Simulate(_data, actions);
         Assert.Null(result.Projection);
         Assert.Contains(expectedError, result.Error);
     }
 
-    private static PlanAction Collect(Invoice invoice, DateOnly date) =>
+    private static ProposedAction Collect(Invoice invoice, DateOnly date) =>
         new() { Type = PlanActionType.CollectInvoice, TargetId = invoice.Id, Date = date };
 
-    private static PlanAction Postpone(PurchaseOrder po, DateOnly date) =>
+    private static ProposedAction Postpone(PurchaseOrder po, DateOnly date) =>
         new() { Type = PlanActionType.PostponePo, TargetId = po.Id, Date = date };
 
-    private static PlanAction PartialPay(PurchaseOrder po, DateOnly date) =>
+    private static ProposedAction PartialPay(PurchaseOrder po, DateOnly date) =>
         new() { Type = PlanActionType.PartialPayPo, TargetId = po.Id, Date = date };
 }

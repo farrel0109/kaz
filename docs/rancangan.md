@@ -82,6 +82,17 @@ Folder: `backend/KaZ.Api`, `backend/KaZ.Tests`, `frontend`, `docs`.
 
 Agen tidak punya tool untuk mengirim pesan, mengubah PO, atau menandai lunas.
 
+## Penyamaran nama
+
+Nama pelanggan dan supplier diganti kode, misalnya `PELANGGAN_1`, sebelum dikirim ke LLM. Di teks bebas dari pemilik, nama lengkap dan potongannya ikut disamarkan.
+
+Batasnya: hanya nama yang ada di database yang dikenali. Singkatan, salah ketik, dan nama panggilan yang tidak baku masih bisa lolos ke LLM. Penolakan tetap terikat ke satu aksi, sehingga maksudnya jelas walaupun nama di teks tidak dikenali.
+
+## Penolakan dan aturan
+
+- Aksi yang ditolak otomatis dilarang untuk target kas yang sama, walaupun aturannya tidak dikonfirmasi.
+- Aturan yang dikonfirmasi pemilik juga berlaku untuk target berikutnya, sampai masa berlakunya habis.
+
 ## Skema database
 
 Ada 16 tabel. Semua tabel data usaha memiliki `business_id`, walaupun tidak selalu ditulis di kolom penting.

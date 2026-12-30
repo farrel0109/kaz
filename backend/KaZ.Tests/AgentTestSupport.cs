@@ -1,0 +1,83 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using KaZ.Api.Data;
+using KaZ.Api.Models;
+using KaZ.Api.Services;
+using KaZ.Api.Services.Agent;
+
+namespace KaZ.Tests;
+
+/// <summary>LLM palsu yang menjalankan naskah. Setiap langkah bisa membaca riwayat, seperti LLM asli.</summary>
+internal sealed class FakeLlm(params Func<IReadOnlyList<LlmMessage>, LlmResponse>[] script) : ILlmClient
+{
+    private int _next;
+    public List<string> Sent { get; } = [];
+
+    public Task<LlmResponse> SendAsync(
+        string systemInstruction, IReadOnlyList<LlmMessage> history, IReadOnlyList<LlmTool> tools, CancellationToken cancellationToken)
+    {
+        Sent.Add(systemInstruction + string.Concat(history.Select(m => m switch
+        {
+            UserMessage user => user.Text,
+            ToolResultMessage tool => tool.Result.ToJsonString(),
+            _ => ""
+        })));
+        return Task.FromResult(script[Math.Min(_next++, script.Length - 1)](history));
+    }
+
+    public static Func<IReadOnlyList<LlmMessage>, LlmResponse> Call(string tool, object? arguments = null) =>
+        _ => ToolCall(tool, arguments ?? new { });
+
+    public static Func<IReadOnlyList<LlmMessage>, LlmResponse> Text(string text) => _ => new LlmResponse([], text, 10, []);
+
+    public static Func<IReadOnlyList<LlmMessage>, LlmResponse> Fail(string message) => _ => throw new LlmException(message);
+
+    public static Func<IReadOnlyList<LlmMessage>, LlmResponse> Simulate(params (string Type, int Million, string Date)[] actions) =>
+        history => ToolCall("simulasi_rencana", new { aksi = Actions(history, actions) });
+
+    public static Func<IReadOnlyList<LlmMessage>, LlmResponse> Submit(string explanation, params (string Type, int Million, string Date)[] actions) =>
+        history => ToolCall("ajukan_rencana", new { aksi = Actions(history, actions), penjelasan = explanation, target_mustahil = false });
+
+    /// <summary>Mencari kode invoice atau PO dari hasil tool berdasarkan nominalnya, seperti yang dilakukan LLM.</summary>
+    private static object[] Actions(IReadOnlyList<LlmMessage> history, (string Type, int Million, string Date)[] actions) =>
+        [.. actions.Select(a => new { jenis = a.Type, id = CodeFor(history, a.Million), tanggal = a.Date })];
+
+    private static string CodeFor(IReadOnlyList<LlmMessage> history, int million) =>
+        history.OfType<ToolResultMessage>()
+            .SelectMany(m => (m.Result["invoice"] ?? m.Result["po"])?.AsArray() ?? [])
+            .Where(row => ((decimal?)(row!["sisa_tagihan"] ?? row["nominal"])) == million * 1_000_000m)
+            .Select(row => (string)row!["id"]!)
+            .First();
+
+    private static LlmResponse ToolCall(string tool, object arguments) =>
+        new([new LlmToolCall(Guid.NewGuid().ToString(), tool, JsonSerializer.SerializeToElement(arguments))], "", 100, []);
+}
+
+internal static class AgentTestData
+{
+    public static AgentContext Context(params OwnerRule[] rules)
+    {
+        var rows = DemoData.Create(Guid.NewGuid());
+        var suppliers = rows.OfType<Supplier>().ToList();
+        return new AgentContext(
+            new CashData(
+                rows.OfType<CashGoal>().Single(), rows.OfType<CashEntry>().ToList(), rows.OfType<Invoice>().ToList(),
+                rows.OfType<PurchaseOrder>().ToList(), suppliers.Where(s => s.AllowsPartialPayment).Select(s => s.Id).ToHashSet()),
+            rows.OfType<Customer>().ToList(), suppliers, rules, new HashSet<RejectedAction>());
+    }
+
+    public static AgentContext ForbidCollecting(this AgentContext context, string customerName, DateOnly validUntil) => context with
+    {
+        Rules =
+        [
+            .. context.Rules,
+            new OwnerRule
+            {
+                CustomerId = context.Customers.Single(c => c.Name == customerName).Id,
+                RuleType = OwnerRuleType.NoCollect,
+                Reason = $"{customerName} pelanggan lama, jangan ditagih dulu",
+                ValidUntil = validUntil
+            }
+        ]
+    };
+}

@@ -72,7 +72,8 @@ public class AppDbContextTests
             .Where(e => typeof(IBusinessOwned).IsAssignableFrom(e.ClrType)).ToList();
 
         Assert.Equal(
-            ["cash_entries", "cash_goals", "customers", "invoices", "purchase_orders", "suppliers"],
+            ["agent_runs", "agent_steps", "cash_entries", "cash_goals", "customers", "invoices",
+             "owner_rules", "plan_actions", "plans", "purchase_orders", "suppliers"],
             owned.Select(e => e.GetTableName()!).Order(StringComparer.Ordinal));
         Assert.All(owned, e =>
         {
@@ -101,7 +102,7 @@ public class AppDbContextTests
         var money = db.Model.GetEntityTypes().SelectMany(e => e.GetProperties())
             .Where(p => p.ClrType == typeof(decimal)).ToList();
 
-        Assert.Equal(5, money.Count);
+        Assert.Equal(7, money.Count);
         Assert.All(money, p => Assert.Equal("numeric(18,2)", p.GetColumnType()));
     }
 
@@ -134,7 +135,7 @@ public class AppDbContextTests
         using var db = CreateContext(Guid.NewGuid());
         var foreignKeys = db.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()).ToList();
 
-        Assert.Equal(8, foreignKeys.Count);
+        Assert.Equal(19, foreignKeys.Count);
         Assert.All(foreignKeys, fk => Assert.Equal(DeleteBehavior.Restrict, fk.DeleteBehavior));
     }
 

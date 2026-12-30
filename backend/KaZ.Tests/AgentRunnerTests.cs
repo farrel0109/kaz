@@ -1,0 +1,289 @@
+using System.Text.Json;
+using KaZ.Api.Models;
+using KaZ.Api.Services.Agent;
+using static KaZ.Tests.FakeLlm;
+
+namespace KaZ.Tests;
+
+public class AgentRunnerTests
+{
+    private static readonly DateOnly Jan31 = new(2027, 1, 31);
+    private readonly List<StepRecord> _steps = [];
+
+    private Task<AgentOutcome> RunAsync(FakeLlm llm, AgentContext context) =>
+        new AgentRunner(llm).RunAsync(context, AgentRunTrigger.Manual, step =>
+        {
+            _steps.Add(step);
+            return Task.CompletedTask;
+        }, default);
+
+    [Fact]
+    public async Task Rencana_yang_lolos_diterima_dan_setiap_langkah_dicatat()
+    {
+        var llm = new FakeLlm(Call("cari_piutang"), Submit("Kas menjadi {kas_target}.",
+            ("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23")));
+
+        var outcome = await RunAsync(llm, AgentTestData.Context());
+
+        Assert.Equal(AgentRunStatus.Completed, outcome.Status);
+        Assert.Equal(2, outcome.Draft!.Actions.Count);
+        Assert.Equal(["cari_piutang", "ajukan_rencana"], _steps.Select(s => s.ToolName));
+        Assert.Equal(200, _steps.Sum(s => s.TokenCount));
+    }
+
+    [Fact]
+    public async Task Angka_dan_peringatan_kas_negatif_setelah_target_diisi_kode()
+    {
+        var llm = new FakeLlm(Call("cari_piutang"), Call("cari_po"), Submit("Kas pada {tanggal_target} menjadi {kas_target}.",
+            ("COLLECT_INVOICE", 7, "2027-01-23"), ("POSTPONE_PO", 6, "2027-02-01")));
+
+        var outcome = await RunAsync(llm, AgentTestData.Context());
+
+        Assert.StartsWith("Kas pada 25 Jan 2027 menjadi Rp1.000.000.", outcome.Message);
+        Assert.Contains("kas turun sampai -Rp5.000.000 pada 1 Feb 2027", outcome.Message);
+    }
+
+    [Fact]
+    public async Task Nama_pelanggan_dan_supplier_tidak_pernah_dikirim_ke_llm()
+    {
+        var context = AgentTestData.Context().ForbidCollecting("Toko Y", Jan31);
+        context.Cash.Goal.Description = "bayar supplier a, bukan toko x";
+        var llm = new FakeLlm(
+            Call("proyeksi_kas"), Call("cari_piutang"), Call("cari_po"), Call("baca_aturan_pemilik"),
+            history => Submit($"Tagih {((ToolResultMessage)history[4]).Result["invoice"]![0]!["pelanggan"]}.",
+                ("COLLECT_INVOICE", 7, "2027-01-23"), ("POSTPONE_PO", 6, "2027-02-01"))(history));
+
+        var outcome = await RunAsync(llm, context);
+
+        Assert.All(llm.Sent, sent =>
+        {
+            foreach (var name in new[] { "Toko X", "Toko Y", "Supplier A", "Supplier B" })
+                Assert.DoesNotContain(name, sent, StringComparison.OrdinalIgnoreCase);
+        });
+        Assert.Contains("Tagih Toko", outcome.Message);
+    }
+
+    [Fact]
+    public async Task Rencana_yang_melanggar_aturan_pemilik_ditolak()
+    {
+        var llm = new FakeLlm(Call("cari_piutang"), Submit("Tagih semua.",
+            ("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23")), Text("selesai"));
+
+        var outcome = await RunAsync(llm, AgentTestData.Context().ForbidCollecting("Toko Y", Jan31));
+
+        Assert.Null(outcome.Draft);
+        Assert.Contains("melanggar aturan pemilik", _steps[1].Output);
+    }
+
+    [Fact]
+    public void Aturan_yang_sudah_lewat_masa_berlakunya_tidak_melarang()
+    {
+        var context = AgentTestData.Context().ForbidCollecting("Toko Y", new DateOnly(2027, 1, 20));
+
+        Assert.Equal(18_000_000m, PlanPolicy.BestCase(context).AtTarget.Cash);
+        Assert.Equal(13_000_000m,
+            PlanPolicy.BestCase(AgentTestData.Context().ForbidCollecting("Toko Y", Jan31)).AtTarget.Cash);
+    }
+
+    [Fact]
+    public async Task Rencana_yang_belum_mencapai_target_ditolak()
+    {
+        var llm = new FakeLlm(Call("cari_piutang"), Submit("Tagih satu.", ("COLLECT_INVOICE", 7, "2027-01-23")), Text("selesai"));
+
+        var outcome = await RunAsync(llm, AgentTestData.Context());
+
+        Assert.Null(outcome.Draft);
+        Assert.Contains("belum lolos", _steps[1].Output);
+    }
+
+    [Theory]
+    [InlineData("INV_99")]
+    [InlineData("11111111-1111-1111-1111-111111111111")]
+    public async Task Id_yang_tidak_ada_ditolak(string id)
+    {
+        var llm = new FakeLlm(Call("ajukan_rencana", new
+        {
+            aksi = new[] { new { jenis = "COLLECT_INVOICE", id, tanggal = "2027-01-23" } },
+            penjelasan = "Tagih.",
+            target_mustahil = false
+        }), Text("selesai"));
+
+        var outcome = await RunAsync(llm, AgentTestData.Context());
+
+        Assert.Null(outcome.Draft);
+        Assert.Contains("tidak ada", _steps[0].Output);
+    }
+
+    [Fact]
+    public async Task Agen_berhenti_setelah_10_pemanggilan_tool()
+    {
+        var llm = new FakeLlm(Call("proyeksi_kas"));
+
+        var outcome = await RunAsync(llm, AgentTestData.Context());
+
+        Assert.Equal(AgentRunStatus.LimitReached, outcome.Status);
+        Assert.Equal(10, _steps.Count);
+        Assert.Equal(10, llm.Sent.Count);
+    }
+
+    [Fact]
+    public async Task Panggilan_paralel_juga_dibatasi_10()
+    {
+        var call = new LlmToolCall("c", "proyeksi_kas", JsonSerializer.SerializeToElement(new { }));
+        var llm = new FakeLlm(_ => new LlmResponse(Enumerable.Repeat(call, 25).ToList(), "", 100, []));
+
+        var outcome = await RunAsync(llm, AgentTestData.Context());
+
+        Assert.Equal(AgentRunStatus.LimitReached, outcome.Status);
+        Assert.Equal(10, _steps.Count);
+        Assert.Equal(100, _steps.Sum(s => s.TokenCount));
+    }
+
+    [Fact]
+    public async Task Target_mustahil_diakui_dengan_angka_dari_kode()
+    {
+        var context = AgentTestData.Context();
+        context.Cash.Entries.Single(e => e.Category == "Gaji").Amount = 40_000_000m;
+        var llm = new FakeLlm(Call("ajukan_rencana", new { aksi = Array.Empty<object>(), penjelasan = "Semua cara sudah dicoba.", target_mustahil = true }));
+
+        var outcome = await RunAsync(llm, context);
+
+        Assert.Equal(AgentRunStatus.Infeasible, outcome.Status);
+        Assert.Empty(outcome.Draft!.Actions);
+        Assert.StartsWith("Target tidak bisa tercapai. Kas terbaik yang mungkin pada 25 Jan 2027 adalah -Rp4.000.000, kurang Rp4.000.000", outcome.Message);
+    }
+
+    [Fact]
+    public async Task Klaim_mustahil_ditolak_jika_target_masih_bisa_dicapai()
+    {
+        var llm = new FakeLlm(
+            Call("ajukan_rencana", new { aksi = Array.Empty<object>(), penjelasan = "Menyerah.", target_mustahil = true }), Text("selesai"));
+
+        var outcome = await RunAsync(llm, AgentTestData.Context());
+
+        Assert.Null(outcome.Draft);
+        Assert.Contains("masih bisa dicapai", _steps[0].Output);
+    }
+
+    [Theory]
+    [InlineData("Kas menjadi 5 juta.")]
+    [InlineData("Kas menjadi lima juta.")]
+    [InlineData("Kas menjadi {kas_palsu}.")]
+    [InlineData("")]
+    public void Penjelasan_dengan_angka_buatan_llm_ditolak(string text) => Assert.NotNull(PlanExplanation.Validate(text));
+
+    [Fact]
+    public void Penjelasan_dengan_kode_dan_penanda_diterima() =>
+        Assert.Null(PlanExplanation.Validate("Tagih INV_1 dan tunda PO_2, sehingga kas menjadi {kas_target}."));
+
+    [Fact]
+    public async Task Jawaban_teks_diingatkan_sekali_lalu_gagal()
+    {
+        var llm = new FakeLlm(Text("Saya sarankan menagih."));
+
+        var outcome = await RunAsync(llm, AgentTestData.Context());
+
+        Assert.Equal(AgentRunStatus.Failed, outcome.Status);
+        Assert.Equal(2, llm.Sent.Count);
+    }
+
+    [Fact]
+    public async Task Kegagalan_llm_dicatat_dan_dilaporkan()
+    {
+        var outcome = await RunAsync(new FakeLlm(Fail("Batas pemakaian tercapai.")), AgentTestData.Context());
+
+        Assert.Equal(AgentRunStatus.Failed, outcome.Status);
+        Assert.Equal("Batas pemakaian tercapai.", outcome.Message);
+        Assert.Equal("llm_error", Assert.Single(_steps).ToolName);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("""{"aksi":"salah"}""")]
+    [InlineData("""{"aksi":[null]}""")]
+    [InlineData("""{"aksi":[{"jenis":"HAPUS_PO","id":"PO_1","tanggal":"2027-02-01"}]}""")]
+    [InlineData("""{"aksi":[{"jenis":"POSTPONE_PO","id":"PO_1","tanggal":"besok"}]}""")]
+    public void Argumen_rusak_menjadi_pesan_kesalahan(string json)
+    {
+        var tools = new AgentTools(AgentTestData.Context());
+
+        Assert.True(tools.Execute("simulasi_rencana", JsonSerializer.Deserialize<JsonElement>(json)).IsError);
+        Assert.True(tools.Execute("ajukan_rencana", JsonSerializer.Deserialize<JsonElement>(json)).IsError);
+        Assert.True(tools.Execute("hapus_data", default).IsError);
+    }
+
+    [Fact]
+    public async Task Usulan_aturan_memakai_masa_berlaku_dari_llm_dan_menyamarkan_nama()
+    {
+        var llm = new FakeLlm(Call("usulkan_aturan", new { jenis = "NO_COLLECT", berlaku_sampai = "2027-01-31" }));
+
+        var context = AgentTestData.Context();
+        var (proposal, _) = await ProposeAsync(llm, context, "Toko Y", "Toko Y pelanggan lama");
+
+        Assert.Equal(new RuleProposal(OwnerRuleType.NoCollect, Jan31, "Toko Y pelanggan lama", true), proposal);
+        Assert.DoesNotContain("Toko Y", llm.Sent[0]);
+    }
+
+    [Theory]
+    [InlineData("si Y itu pelanggan lama")]
+    [InlineData("jangan dulu, dia pelanggan lama")]
+    public async Task Penolakan_selalu_menyebut_kode_pelanggan_dari_aksi(string reason)
+    {
+        var context = AgentTestData.Context();
+        var llm = new FakeLlm(Call("usulkan_aturan", new { jenis = "NO_COLLECT", berlaku_sampai = "2027-01-31" }));
+
+        var (_, step) = await ProposeAsync(llm, context, "Toko Y", reason);
+
+        var input = JsonSerializer.Deserialize<JsonElement>(step.Input);
+        var code = new CodeNames(context).CodeOf(context.Customers.Single(c => c.Name == "Toko Y").Id);
+        Assert.Equal(code, input.GetProperty("pihak").GetString());
+        Assert.Equal(reason.Replace("Y", code), input.GetProperty("alasan_pemilik").GetString());
+    }
+
+    [Theory]
+    [InlineData("NO_COLLECT", "2020-01-01")]
+    [InlineData("NO_POSTPONE", "2027-01-31")]
+    public async Task Usulan_aturan_yang_tidak_wajar_diganti_usulan_bawaan(string type, string validUntil)
+    {
+        var llm = new FakeLlm(Call("usulkan_aturan", new { jenis = type, berlaku_sampai = validUntil }));
+
+        var (proposal, _) = await ProposeAsync(llm, AgentTestData.Context(), "Toko Y", "jangan dulu");
+
+        Assert.Equal(new RuleProposal(OwnerRuleType.NoCollect, new DateOnly(2027, 1, 25), "jangan dulu", false), proposal);
+    }
+
+    private static Task<(RuleProposal Proposal, StepRecord Step)> ProposeAsync(
+        FakeLlm llm, AgentContext context, string customerName, string reason)
+    {
+        var customer = context.Customers.Single(c => c.Name == customerName);
+        var action = new PlanAction
+        {
+            ActionType = PlanActionType.CollectInvoice,
+            TargetId = context.Cash.Invoices.Single(i => i.CustomerId == customer.Id).Id,
+            Payload = "{}",
+            IdempotencyKey = "uji"
+        };
+        return new RuleProposer(llm).ProposeAsync(context, action, reason, default);
+    }
+
+    [Fact]
+    public async Task Aksi_yang_sudah_ditolak_dilarang_walaupun_tanpa_aturan()
+    {
+        var context = AgentTestData.Context();
+        var tokoY = context.Cash.Invoices.Single(i => i.Amount == 5_000_000m);
+        context = context with
+        {
+            Rejected = new HashSet<RejectedAction> { new(PlanActionType.CollectInvoice, tokoY.Id) }
+        };
+        var llm = new FakeLlm(Call("cari_piutang"), Call("baca_aturan_pemilik"), Submit("Tagih semua.",
+            ("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-02-20")), Text("selesai"));
+
+        var outcome = await RunAsync(llm, context);
+
+        Assert.Null(outcome.Draft);
+        Assert.Contains(new CodeNames(context).CodeOf(tokoY.Id), _steps[1].Output);
+        Assert.Contains("sudah ditolak pemilik", _steps[2].Output);
+        Assert.Equal(13_000_000m, PlanPolicy.BestCase(context).AtTarget.Cash);
+    }
+}

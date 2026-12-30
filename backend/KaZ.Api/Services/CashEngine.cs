@@ -1,17 +1,9 @@
-using System.Text.Json.Serialization;
 using KaZ.Api.Models;
 
 namespace KaZ.Api.Services;
 
-public enum PlanActionType
-{
-    [JsonStringEnumMemberName("COLLECT_INVOICE")] CollectInvoice,
-    [JsonStringEnumMemberName("POSTPONE_PO")] PostponePo,
-    [JsonStringEnumMemberName("PARTIAL_PAY_PO")] PartialPayPo
-}
-
 /// <summary>Date adalah tanggal bayar invoice, tanggal bayar baru PO, atau tanggal pelunasan sisa PO.</summary>
-public sealed record PlanAction
+public sealed record ProposedAction
 {
     public required PlanActionType Type { get; init; }
     public required Guid TargetId { get; init; }
@@ -49,18 +41,14 @@ public sealed record CashResult(CashProjection? Projection, string? Error);
 /// <summary>Mesin kas: perhitungan murni tanpa database dan tanpa LLM.</summary>
 public static class CashEngine
 {
-    private const int DaysAfterTarget = 30;
+    public const int DaysAfterTarget = 30;
 
     private sealed record Flow(DateOnly Date, decimal Amount, CashCertainty Certainty);
 
     /// <summary>Tanpa aksi, hasilnya adalah proyeksi kas saat ini.</summary>
-    public static CashResult Simulate(CashData data, IReadOnlyList<PlanAction> actions)
+    public static CashResult Simulate(CashData data, IReadOnlyList<ProposedAction> actions)
     {
-        var actual = data.Entries.Where(e => !e.IsForecast).ToList();
-        if (actual.Count == 0) return Reject("Belum ada catatan kas nyata sebagai saldo awal.");
-
-        // Mulai dari catatan kas nyata terakhir, bukan jam server, supaya hasil demo tidak berubah setiap hari.
-        var start = actual.Max(e => e.EntryDate);
+        if (StartDate(data) is not { } start) return Reject("Belum ada catatan kas nyata sebagai saldo awal.");
         var end = data.Goal.TargetDate.AddDays(DaysAfterTarget);
         if (data.Goal.TargetDate < start) return Reject("Tanggal target sudah lewat.");
         if (actions.Any(a => a is null)) return Reject("Aksi tidak boleh kosong.");
@@ -85,6 +73,10 @@ public static class CashEngine
         return new CashResult(Project(data.Goal, flows, start, end), null);
     }
 
+    /// <summary>Tanggal catatan kas nyata terakhir, bukan jam server, supaya hasil demo tidak berubah setiap hari.</summary>
+    public static DateOnly? StartDate(CashData data) =>
+        data.Entries.Where(e => !e.IsForecast).Max(e => (DateOnly?)e.EntryDate);
+
     private static CashResult Reject(string error) => new(null, error);
 
     private static List<Flow> BaseFlows(CashData data, DateOnly start)
@@ -104,18 +96,20 @@ public static class CashEngine
         return [.. entries, .. purchaseOrders];
     }
 
-    private static string? AddCollection(CashData data, PlanAction action, List<Flow> flows)
+    private static string? AddCollection(CashData data, ProposedAction action, List<Flow> flows)
     {
         var invoice = data.Invoices.FirstOrDefault(i => i.Id == action.TargetId);
         if (invoice is null) return "Invoice tidak ditemukan.";
         if (invoice.Status != InvoiceStatus.Open) return "Invoice sudah lunas.";
+        if (action.Date < invoice.PromisedDate)
+            return $"Pelanggan baru berjanji membayar pada {invoice.PromisedDate:yyyy-MM-dd}.";
 
-        var certainty = invoice.PromisedDate <= action.Date ? CashCertainty.Promised : CashCertainty.Uncertain;
+        var certainty = invoice.PromisedDate is null ? CashCertainty.Uncertain : CashCertainty.Promised;
         flows.Add(new Flow(action.Date, invoice.Amount - invoice.PaidAmount, certainty));
         return null;
     }
 
-    private static string? AddRelief(CashData data, PlanAction action, DateOnly start, List<Flow> flows)
+    private static string? AddRelief(CashData data, ProposedAction action, DateOnly start, List<Flow> flows)
     {
         var po = data.PurchaseOrders.FirstOrDefault(p => p.Id == action.TargetId);
         if (po is null) return "PO tidak ditemukan.";

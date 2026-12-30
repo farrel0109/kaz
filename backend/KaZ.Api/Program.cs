@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using KaZ.Api.Data;
 using KaZ.Api.Repositories;
 using KaZ.Api.Services;
+using KaZ.Api.Services.Agent;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Authorization;
 
@@ -24,6 +25,17 @@ builder.Services.AddScoped<CashEntryRepository>();
 builder.Services.AddScoped<CashEntryService>();
 builder.Services.AddScoped<CashDataRepository>();
 builder.Services.AddScoped<CashPlanService>();
+builder.Services.AddScoped<AgentRepository>();
+builder.Services.AddScoped<AgentRunner>();
+builder.Services.AddScoped<RuleProposer>();
+builder.Services.AddScoped<AgentService>();
+builder.Services.Configure<GeminiOptions>(builder.Configuration.GetSection("Gemini"));
+builder.Services.AddHttpClient<ILlmClient, GeminiClient>(http =>
+    {
+        http.BaseAddress = new Uri("https://generativelanguage.googleapis.com/");
+        http.Timeout = Timeout.InfiniteTimeSpan; // Batas waktu diatur per percobaan di GeminiClient.
+    })
+    .RedactLoggedHeaders(["x-goog-api-key"]);
 
 // Semua endpoint wajib memakai token, kecuali yang diberi AllowAnonymous.
 builder.Services.AddAuthentication(BearerTokenDefaults.AuthenticationScheme).AddBearerToken();
