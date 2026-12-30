@@ -70,7 +70,7 @@ LLM yang memilih urutan tool. Jangan menulis urutannya secara tetap di kode.
 
 ## Struktur folder
 
-`backend` dan `frontend` masih berisi templat kosong, belum ada fitur.
+`backend` sudah membaca invoice, PO, dan kas dari database. `frontend` masih berisi templat kosong.
 
 ```text
 backend/KaZ.Api      API, agen, mesin kas, eksekutor
@@ -85,6 +85,9 @@ docs                 dokumen proyek
 | --- | --- |
 | Build backend | `dotnet build backend/KaZ.slnx` |
 | Test backend | `dotnet test backend/KaZ.slnx` |
+| Memasang alat migration | `dotnet tool restore` |
+| Menerapkan migration | `dotnet ef database update --project backend/KaZ.Api` |
+| Mengisi data demo | `dotnet run --project backend/KaZ.Api --launch-profile http -- seed-demo` |
 | Menjalankan backend | `dotnet run --project backend/KaZ.Api --launch-profile http` |
 | Memasang paket frontend | `npm install --prefix frontend` |
 | Build frontend | `npm run build --prefix frontend` |

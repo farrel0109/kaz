@@ -93,7 +93,7 @@ Ada 16 tabel. Semua tabel data usaha memiliki `business_id`, walaupun tidak sela
 | `customers` | id, name, email, avg_days_late |
 | `suppliers` | id, name, email, allows_partial_payment |
 | `invoices` | id, customer_id, amount, paid_amount, due_date, promised_date, status |
-| `purchase_orders` | id, supplier_id, amount, pay_date, stock_days_left, is_best_seller, status |
+| `purchase_orders` | id, supplier_id, amount, pay_date, stock_days_left, is_best_seller, is_shipped, status |
 | `cash_entries` | id, entry_date, amount, direction, category, is_forecast, certainty |
 | `cash_goals` | id, description, target_date, minimum_cash, status |
 | `owner_rules` | id, customer_id, supplier_id, rule_type, reason, valid_until |

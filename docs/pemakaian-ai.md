@@ -7,3 +7,8 @@ Setiap bantuan AI dicatat di sini. Kolom peninjau diisi oleh anggota tim yang me
 | Sampai 30 Desember 2026 | Claude | Analisis handbook, brainstorming ide, rancangan awal arsitektur dan database, layout awal poster, perkiraan pertanyaan juri, jadwal kerja, dan dokumen konteks ini | |
 | 30 Desember 2026 | Claude | Memasang .NET SDK, membuat proyek kosong dari templat bawaan (ASP.NET Core Web API, xUnit, Vite React TypeScript), serta menguji build, test, dan run. Tidak ada kode fitur yang ditulis | |
 | 30 Desember 2026 | Claude | Mengatur Claude Code agar tidak menambahkan baris Co-Authored-By di commit. Bantuan AI tetap dicatat di dokumen ini | |
+| 30 Desember 2026 | Claude | Menulis kode tahap 1 kelompok A: pemasangan EF Core, kelas `Business`, `AppDbContext` (snake_case, `numeric(18,2)`, filter `business_id`), pembacaan `business_id` dari token, dan 4 unit test | |
+| 30 Desember 2026 | Claude | Menulis kode tahap 1 kelompok B: kelas `Customer`, `Supplier`, `Invoice`, `PurchaseOrder` (dengan `is_shipped`), relasi dan batasan nominal, serta test-nya | |
+| 30 Desember 2026 | Claude | Menulis kode tahap 1 kelompok C: kelas `CashEntry` dan `CashGoal` beserta batasan nominal dan test-nya, memasang `dotnet-ef` di repo, serta membuat dan menjalankan migration `InitialSchema` | |
+| 30 Desember 2026 | Claude | Menulis kode tahap 1 kelompok D: data dummy skenario acuan, perintah `seed-demo`, dan 3 unit test | |
+| 30 Desember 2026 | Claude | Menulis kode tahap 1 kelompok E: endpoint GET invoice, PO, dan kas (Controller, Service, Repository), token demo khusus Development, unit test, dan uji langsung ke database lokal | |
