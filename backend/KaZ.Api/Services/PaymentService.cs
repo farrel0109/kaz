@@ -10,7 +10,8 @@ namespace KaZ.Api.Services;
 /// Tombol "Sudah dibayar". Hanya lewat permintaan pemilik, agen tidak punya tool untuk ini.
 /// Status lunas dan kas nyata disimpan dalam satu transaksi, supaya uangnya tidak hilang dan tidak terhitung dua kali.
 /// </summary>
-public class PaymentService(PaymentRepository repository, CashDataRepository cashData, ICurrentBusiness business)
+public class PaymentService(
+    PaymentRepository repository, CashDataRepository cashData, ICurrentBusiness business, RecheckQueue rechecks)
 {
     public const string PartialPaymentPlanned = "PO ini direncanakan dibayar separuh. Pencatatan pembayaran sebagian belum tersedia.";
 
@@ -49,6 +50,7 @@ public class PaymentService(PaymentRepository repository, CashDataRepository cas
             });
         await repository.SaveAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        rechecks.Add(business.BusinessId!.Value, direction == CashDirection.In ? DataChange.InvoicePaid : DataChange.PurchaseOrderPaid);
         return new(new PaymentResponse(id, amount, today));
     }
 }

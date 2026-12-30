@@ -65,17 +65,20 @@ internal static class TestDatabase
 
     /// <summary>Batas dibuat longgar, karena hitungan harian dipakai bersama oleh semua test.</summary>
     public static DemoOptions Limits(int runsPerSession = int.MaxValue, int runsPerDay = int.MaxValue, int rowsPerSession = int.MaxValue) =>
-        new() { RunsPerSession = runsPerSession, RunsPerDay = runsPerDay, RowsPerSession = rowsPerSession };
+        new() { RunsPerSession = runsPerSession, RunsPerDay = runsPerDay, RowsPerSession = rowsPerSession, RecheckDelay = TimeSpan.FromSeconds(5) };
 
     public static AgentService Service(AppDbContext db, ILlmClient llm, DemoOptions? limits = null) => new(
         new AgentRepository(db, new CashDataRepository(db)), new AgentRunner(llm), new RuleProposer(llm), new AgentJobQueue(),
         Options.Create(limits ?? Limits()));
 
-    public static PaymentService Payments(AppDbContext db, Guid businessId)
+    public static RecheckQueue Rechecks(TimeProvider? clock = null, DemoOptions? limits = null) =>
+        new(clock ?? TimeProvider.System, Options.Create(limits ?? Limits()));
+
+    public static PaymentService Payments(AppDbContext db, Guid businessId, RecheckQueue? rechecks = null)
     {
         var business = new JobBusiness();
         business.Use(businessId);
-        return new PaymentService(new PaymentRepository(db), new CashDataRepository(db), business);
+        return new PaymentService(new PaymentRepository(db), new CashDataRepository(db), business, rechecks ?? Rechecks());
     }
 
     /// <summary>Menjalankan run sampai selesai di test, tanpa antrean latar belakang.</summary>

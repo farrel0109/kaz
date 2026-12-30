@@ -40,9 +40,13 @@ public record AgentRunResponse(
 public record GoalResponse(string Description, DateOnly TargetDate, decimal MinimumCash);
 
 /// <summary>Isi halaman utama. Plans diurutkan dari versi terbaru. LatestRun dipakai untuk menampilkan log setelah halaman dibuka ulang.</summary>
+/// <param name="IsRecheckPending">Data baru berubah dan pemeriksaan otomatisnya belum selesai, jadi halaman perlu membaca ulang.</param>
+/// <param name="LimitWarning">Peringatan kas saat rencana baru diperlukan, tetapi jatah agen habis. Dihitung tanpa LLM.</param>
+/// <param name="ReplacedNotice">Diisi jika rencana terbaru membatalkan persetujuan yang sudah diberikan.</param>
 public record DashboardResponse(
     string BusinessName, GoalResponse Goal, DateOnly Today, decimal CurrentCash, CashSummaryResponse WithoutAction,
-    IReadOnlyList<PlanResponse> Plans, AgentRunRefResponse? LatestRun);
+    IReadOnlyList<PlanResponse> Plans, AgentRunRefResponse? LatestRun,
+    bool IsRecheckPending, string? LimitWarning, string? ReplacedNotice);
 
 public record AgentRunRefResponse(Guid Id, AgentRunStatus Status);
 

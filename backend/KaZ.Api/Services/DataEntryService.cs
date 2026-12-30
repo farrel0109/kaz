@@ -7,14 +7,15 @@ using Microsoft.Extensions.Options;
 namespace KaZ.Api.Services;
 
 /// <summary>Invoice, PO, dan perkiraan kas yang diisi pemilik. Agen tidak punya jalan ke sini.</summary>
-public class DataEntryService(DataEntryRepository repository, CashDataRepository cashData, IOptions<DemoOptions> options)
+public class DataEntryService(
+    DataEntryRepository repository, CashDataRepository cashData, IOptions<DemoOptions> options, RecheckQueue rechecks)
 {
     public const decimal MaxAmount = 10_000_000_000m;
     public const int MaxDays = 365;
     private const int MaxText = 60;
 
     public async Task<ServiceResult<CreatedResponse>> AddInvoiceAsync(AddInvoiceRequest request, CancellationToken cancellationToken) =>
-        await AddAsync(
+        await AddAsync(DataChange.InvoiceAdded,
             today => AmountError(request.Amount) ?? DateError(request.DueDate, today, "Jatuh tempo")
                 ?? PartyError(request.CustomerId is not null, request.NewCustomer is not null, request.NewCustomer?.Name, "pelanggan")
                 ?? DaysError(request.NewCustomer?.AvgDaysLate ?? 0, "Rata-rata telat bayar"),
@@ -38,7 +39,7 @@ public class DataEntryService(DataEntryRepository repository, CashDataRepository
             }, cancellationToken);
 
     public async Task<ServiceResult<CreatedResponse>> AddPurchaseOrderAsync(AddPurchaseOrderRequest request, CancellationToken cancellationToken) =>
-        await AddAsync(
+        await AddAsync(DataChange.PurchaseOrderAdded,
             today => AmountError(request.Amount) ?? DateError(request.PayDate, today, "Tanggal bayar")
                 ?? PartyError(request.SupplierId is not null, request.NewSupplier is not null, request.NewSupplier?.Name, "supplier")
                 ?? DaysError(request.StockDaysLeft, "Sisa hari stok"),
@@ -66,7 +67,7 @@ public class DataEntryService(DataEntryRepository repository, CashDataRepository
             }, cancellationToken);
 
     public async Task<ServiceResult<CreatedResponse>> AddCashForecastAsync(AddCashForecastRequest request, CancellationToken cancellationToken) =>
-        await AddAsync(
+        await AddAsync(DataChange.CashAdded,
             today => AmountError(request.Amount) ?? DateError(request.EntryDate, today, "Tanggal")
                 // Mesin kas mengabaikan perkiraan sebelum hari ini, jadi lebih baik ditolak daripada diam-diam tidak dihitung.
                 ?? (request.EntryDate < today ? $"Perkiraan kas tidak boleh sebelum {PlanExplanation.Date(today)}." : null)
@@ -85,7 +86,7 @@ public class DataEntryService(DataEntryRepository repository, CashDataRepository
             }, cancellationToken);
 
     private async Task<ServiceResult<CreatedResponse>> AddAsync(
-        Func<DateOnly, string?> validate, Func<Guid, Task<(Guid Id, string? Error)>> add, CancellationToken cancellationToken)
+        DataChange change, Func<DateOnly, string?> validate, Func<Guid, Task<(Guid Id, string? Error)>> add, CancellationToken cancellationToken)
     {
         if (await cashData.GetTodayAsync(cancellationToken) is not { } today)
             return ServiceResult<CreatedResponse>.Conflict(AgentService.NoContext);
@@ -101,6 +102,7 @@ public class DataEntryService(DataEntryRepository repository, CashDataRepository
         if (addError is not null) return ServiceResult<CreatedResponse>.Invalid(addError);
         await repository.SaveAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        rechecks.Add(businessId, change);
         return new(new CreatedResponse(id));
     }
 

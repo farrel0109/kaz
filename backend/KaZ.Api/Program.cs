@@ -31,6 +31,7 @@ builder.Services.AddScoped<PaymentRepository>();
 builder.Services.AddScoped<PaymentService>();
 builder.Services.AddAgent();
 builder.Services.AddHostedService<AgentWorker>();
+builder.Services.AddHostedService<RecheckWorker>();
 builder.Services.AddScoped<DemoSessionRepository>();
 builder.Services.AddHostedService<DemoCleanupWorker>();
 builder.Services.AddOptions<DemoOptions>().BindConfiguration("Demo")

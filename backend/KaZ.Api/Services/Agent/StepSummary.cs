@@ -24,8 +24,32 @@ public static class StepSummary
             AgentTools.SubmitName => "Rencana lolos pemeriksaan dan diajukan kepada Anda.",
             PromiseProposer.ToolName => "Membaca balasan pelanggan.",
             AgentRunner.LlmErrorStep => "Layanan AI tidak memberi jawaban.",
+            AgentService.DataChangedStep => $"Agen memeriksa ulang karena ada {Causes(Text(output, "penyebab"))}.",
             AgentService.StoppedStep => "Agen berhenti sebelum rencana selesai.",
             _ => "Agen menyiapkan langkah berikutnya."
+        };
+    }
+
+    private static string Causes(string changes)
+    {
+        Enum.TryParse<DataChange>(changes, out var change);
+        string[] causes =
+        [
+            .. new (DataChange Change, string Text)[]
+            {
+                (DataChange.InvoiceAdded, "invoice baru"),
+                (DataChange.PurchaseOrderAdded, "PO baru"),
+                (DataChange.CashAdded, "perkiraan kas baru"),
+                (DataChange.InvoicePaid, "invoice yang sudah dibayar"),
+                (DataChange.PurchaseOrderPaid, "PO yang sudah dibayar")
+            }.Where(c => change.HasFlag(c.Change)).Select(c => c.Text)
+        ];
+        return causes.Length switch
+        {
+            0 => "data yang berubah",
+            1 => causes[0],
+            2 => $"{causes[0]} dan {causes[1]}",
+            _ => $"{string.Join(", ", causes[..^1])}, dan {causes[^1]}"
         };
     }
 

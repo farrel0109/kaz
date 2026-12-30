@@ -15,7 +15,10 @@ public sealed class DemoOptions
     /// <summary>Untuk semua pengunjung bersama-sama, dihitung per hari UTC. Nilai 0 mematikan agen.</summary>
     public int RunsPerDay { get; set; }
 
+    /// <summary>Jeda tanpa perubahan data sebelum agen memeriksa ulang sendiri, supaya beberapa input hanya memicu satu pemeriksaan.</summary>
+    public TimeSpan RecheckDelay { get; set; }
+
     public bool IsValid() =>
-        SessionLifetime > TimeSpan.Zero && CleanupInterval > TimeSpan.Zero && SessionsPerIpWindow > TimeSpan.Zero
+        SessionLifetime > TimeSpan.Zero && CleanupInterval > TimeSpan.Zero && SessionsPerIpWindow > TimeSpan.Zero && RecheckDelay > TimeSpan.Zero
         && SessionsPerIp > 0 && RunsPerSession > 0 && RowsPerSession > 0 && RunsPerDay >= 0;
 }

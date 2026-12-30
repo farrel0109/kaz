@@ -20,8 +20,13 @@ public class AgentService(
     /// <summary>Langkah terakhir run yang berhenti tanpa rencana. Isinya pesan untuk pemilik.</summary>
     public const string StoppedStep = "berhenti";
 
+    /// <summary>Langkah pertama run otomatis. Isinya penyebab pemeriksaan ulang, bukan pemanggilan tool.</summary>
+    public const string DataChangedStep = "data_berubah";
+
     public const string NoContext = "Belum ada target kas yang aktif atau catatan kas nyata.";
     private const string Busy = "Agen masih berjalan untuk target ini. Tunggu sampai selesai.";
+    private const string NotNeeded = "Rencana baru tidak diperlukan.";
+    private const string DailyLimit = "Batas pemakaian agen untuk hari ini sudah habis. Coba lagi besok.";
     private const string AlreadyExecuted = "Rencana untuk target ini sudah dijalankan.";
     private const string StillOnTrack = "Rencana sudah dijalankan dan targetnya masih tercapai, jadi tidak perlu rencana baru.";
     private const string Crashed = "Agen berhenti karena kesalahan di server. Silakan coba lagi.";
@@ -44,19 +49,72 @@ public class AgentService(
         return new(new AgentRunStartedResponse(run.Id));
     }
 
+    /// <summary>
+    /// Pemeriksaan otomatis setelah data berubah. Kode menghitung kas lebih dulu, dan agen hanya dimulai jika rencana baru diperlukan.
+    /// Hasilnya tetap usulan, sama seperti run yang dimulai pemilik.
+    /// </summary>
+    public async Task<RecheckResult> RecheckAsync(DataChange changes, CancellationToken cancellationToken)
+    {
+        if (await repository.GetContextAsync(cancellationToken) is not { } before) return RecheckResult.NotNeeded;
+        var isNeeded = true;
+        var started = await TryStartLimitedAsync(before.Cash.Goal, AgentRunTrigger.DataChanged, cancellationToken, async run =>
+        {
+            // Dihitung setelah run tercatat, supaya penolakan atau rencana lain tidak bisa menyelip di antaranya.
+            isNeeded = await repository.GetContextAsync(cancellationToken) is { } context
+                && await ProjectAsync(context, cancellationToken) is not { TargetMet: true }
+                && !await repository.IsOwnerDecidingAsync(context.Cash.Goal.Id, cancellationToken);
+            if (isNeeded)
+                await repository.AddStepAsync(run, 1, new StepRecord(
+                    DataChangedStep, "{}", JsonSerializer.Serialize(new { penyebab = changes.ToString() }), 0, 0, null), cancellationToken);
+            return isNeeded;
+        });
+
+        if (started.Value is { } saved)
+        {
+            queue.Add(new AgentJob(saved.BusinessId, saved.Id));
+            return RecheckResult.Started;
+        }
+        return !isNeeded ? RecheckResult.NotNeeded
+            : started.StatusCode == StatusCodes.Status429TooManyRequests ? RecheckResult.LimitReached
+            : RecheckResult.Busy;
+    }
+
+    /// <summary>Kas dengan rencana yang sedang diajukan. Jika rencana itu tidak ada atau tidak lagi sah, kas tanpa rencana itu.</summary>
+    public async Task<CashProjection?> ProjectAsync(AgentContext context, CancellationToken cancellationToken)
+    {
+        var without = PlanPolicy.Simulate(context, []).Projection;
+        if (without is { TargetMet: true }) return without;
+        var proposed = await repository.GetProposedActionsAsync(context.Cash.Goal.Id, cancellationToken);
+        return proposed.Count == 0 ? without : PlanPolicy.Evaluate(context, proposed.ConvertAll(ActionContent.ToProposed)).Projection ?? without;
+    }
+
+    /// <summary>Alasan agen tidak bisa dijalankan lagi, atau null jika jatahnya masih ada. Tidak memakai jatah.</summary>
+    public async Task<string?> FindLimitErrorAsync(CancellationToken cancellationToken)
+    {
+        var limits = options.Value;
+        if (await repository.CountLimitedRunsAsync(cancellationToken) >= limits.RunsPerSession) return SessionLimit(limits);
+        return await repository.GetDailyRunCountAsync(Today, cancellationToken) >= limits.RunsPerDay ? DailyLimit : null;
+    }
+
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+
+    private static string SessionLimit(DemoOptions limits) =>
+        $"Sesi demo ini sudah memakai {limits.RunsPerSession} kali jalan agen. Keluar, lalu mulai sesi baru.";
+
     /// <summary>Mencatat run yang memakai jatah sesi dan jatah harian. Jika salah satu habis, keduanya dibatalkan.</summary>
+    /// <param name="confirm">Dijalankan di transaksi yang sama. False membatalkan run tanpa memakai jatah.</param>
     public async Task<ServiceResult<AgentRun>> TryStartLimitedAsync(
-        CashGoal goal, AgentRunTrigger trigger, CancellationToken cancellationToken)
+        CashGoal goal, AgentRunTrigger trigger, CancellationToken cancellationToken, Func<AgentRun, Task<bool>>? confirm = null)
     {
         await using var transaction = await repository.BeginAsync(cancellationToken);
         if (await repository.TryStartRunAsync(goal, trigger, cancellationToken) is not { } run)
             return ServiceResult<AgentRun>.Conflict(Busy);
+        if (confirm is not null && !await confirm(run)) return ServiceResult<AgentRun>.Conflict(NotNeeded);
         var limits = options.Value;
         if (await repository.CountLimitedRunsAsync(cancellationToken) > limits.RunsPerSession)
-            return ServiceResult<AgentRun>.TooMany(
-                $"Sesi demo ini sudah memakai {limits.RunsPerSession} kali jalan agen. Keluar, lalu mulai sesi baru.");
-        if (!await repository.TryUseDailyRunAsync(DateOnly.FromDateTime(DateTime.UtcNow), limits.RunsPerDay, cancellationToken))
-            return ServiceResult<AgentRun>.TooMany("Batas pemakaian agen untuk hari ini sudah habis. Coba lagi besok.");
+            return ServiceResult<AgentRun>.TooMany(SessionLimit(limits));
+        if (!await repository.TryUseDailyRunAsync(Today, limits.RunsPerDay, cancellationToken))
+            return ServiceResult<AgentRun>.TooMany(DailyLimit);
         await transaction.CommitAsync(cancellationToken);
         return new(run);
     }
@@ -65,7 +123,8 @@ public class AgentService(
     {
         var run = await repository.GetRunningRunAsync(runId, cancellationToken)
             ?? throw new InvalidOperationException("Run tidak ditemukan di usaha ini atau sudah selesai.");
-        var stepNo = 0;
+        // Run otomatis sudah punya satu langkah, yaitu penyebabnya.
+        var stepNo = await repository.CountStepsAsync(run.Id, cancellationToken);
         try
         {
             if (await repository.GetContextAsync(cancellationToken) is not { } context)

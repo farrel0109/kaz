@@ -25,7 +25,7 @@ public class DataEntryTests
     private static Task<ServiceResult<CreatedResponse>> AddAsync(
         Guid business, Func<DataEntryService, Task<ServiceResult<CreatedResponse>>> add, int limit = 50) =>
         UseAsync(business, db => add(new DataEntryService(
-            new DataEntryRepository(db), new CashDataRepository(db), Options.Create(TestDatabase.Limits(rowsPerSession: limit)))));
+            new DataEntryRepository(db), new CashDataRepository(db), Options.Create(TestDatabase.Limits(rowsPerSession: limit)), TestDatabase.Rechecks())));
 
     private static AddInvoiceRequest Invoice(string? name = "Toko Z", decimal amount = 3_000_000m, DateOnly? due = null, int late = 4) =>
         new(null, new NewCustomerRequest(name, late), amount, due ?? Jan20);

@@ -24,6 +24,8 @@ public static class AgentSetup
         services.AddScoped<ReplyRepository>();
         services.AddScoped<ReplyService>();
         services.AddSingleton<AgentJobQueue>();
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<RecheckQueue>();
         return services;
     }
 }

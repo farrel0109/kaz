@@ -6,7 +6,10 @@ public enum AgentRunTrigger
     ActionRejected,
     RuleProposal,
     PromiseProposal,
-    CustomerReplied
+    CustomerReplied,
+
+    /// <summary>Dimulai sendiri setelah pemilik mengubah data dan kode menghitung bahwa rencana baru diperlukan.</summary>
+    DataChanged
 }
 
 public enum AgentRunStatus

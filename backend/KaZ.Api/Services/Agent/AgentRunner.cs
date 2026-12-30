@@ -130,6 +130,8 @@ public sealed class AgentRunner(ILlmClient llm)
                 ? "Rencana sebelumnya sudah dijalankan, tetapi target tidak lagi tercapai. Semua angka kas sudah memperhitungkan pesan yang terkirim. Susun aksi tambahan saja."
                 : trigger == AgentRunTrigger.ActionRejected || context.Rejected.Count > 0
                 ? "Pemilik menolak rencana sebelumnya. Susun rencana versi baru."
+                : trigger == AgentRunTrigger.DataChanged
+                ? "Data kas berubah sejak pemeriksaan terakhir. Susun rencana menurut data terbaru."
                 : "Susun rencana.");
     }
 

@@ -87,6 +87,9 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
             ON CONFLICT (day) DO UPDATE SET run_count = agent_usage.run_count + 1 WHERE agent_usage.run_count < {limit}
             """, cancellationToken) == 1;
 
+    public Task<int> GetDailyRunCountAsync(DateOnly day, CancellationToken cancellationToken) =>
+        db.AgentUsage.Where(u => u.Day == day).Select(u => u.RunCount).SingleOrDefaultAsync(cancellationToken);
+
     /// <summary>Hanya dipanggil saat aplikasi mulai: run milik proses sebelumnya yang masih Running, di semua usaha.</summary>
     public Task<int> FailInterruptedRunsAsync(DateTimeOffset startedBefore, CancellationToken cancellationToken) =>
         db.AgentRuns.IgnoreQueryFilters().Where(r => r.Status == AgentRunStatus.Running && r.StartedAt < startedBefore)
@@ -209,6 +212,30 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
         db.OwnerRules.Add(rule);
         await db.SaveChangesAsync(cancellationToken);
     }
+
+    /// <summary>Aksi di rencana yang menunggu keputusan pemilik. Kosong jika tidak ada rencana seperti itu.</summary>
+    public Task<List<PlanAction>> GetProposedActionsAsync(Guid goalId, CancellationToken cancellationToken) =>
+        db.PlanActions.AsNoTracking()
+            .Where(a => db.Plans.Any(p => p.Id == a.PlanId && p.GoalId == goalId && p.Status == PlanStatus.Proposed))
+            .ToListAsync(cancellationToken);
+
+    /// <summary>
+    /// True jika pemilik baru menolak aksi dan belum memilih aturannya. Pilihannya selesai saat run berikutnya dimulai,
+    /// walaupun run itu gagal. Run yang masih berjalan adalah milik pemanggil, jadi tidak dihitung.
+    /// </summary>
+    public async Task<bool> IsOwnerDecidingAsync(Guid goalId, CancellationToken cancellationToken)
+    {
+        var rejectedAt = await db.Approvals
+            .Where(a => a.Decision == ApprovalDecision.Rejected && db.PlanActions.Any(p => p.Id == a.ActionId
+                && db.Plans.Any(q => q.Id == p.PlanId && q.GoalId == goalId && q.Status == PlanStatus.Rejected)))
+            .MaxAsync(a => (DateTimeOffset?)a.DecidedAt, cancellationToken);
+        return rejectedAt is not null && !await db.AgentRuns.AnyAsync(r => r.GoalId == goalId && r.StartedAt > rejectedAt
+            && r.Status != AgentRunStatus.Running
+            && r.Trigger != AgentRunTrigger.RuleProposal && r.Trigger != AgentRunTrigger.PromiseProposal, cancellationToken);
+    }
+
+    public Task<int> CountStepsAsync(Guid runId, CancellationToken cancellationToken) =>
+        db.AgentSteps.CountAsync(s => s.RunId == runId, cancellationToken);
 
     public Task<AgentRun?> FindRunAsync(Guid runId, CancellationToken cancellationToken) =>
         db.AgentRuns.AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, cancellationToken);
