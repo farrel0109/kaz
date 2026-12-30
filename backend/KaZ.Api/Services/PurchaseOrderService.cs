@@ -16,6 +16,6 @@ public class PurchaseOrderService(PurchaseOrderRepository repository)
         var canPostpone = p.Status == PurchaseOrderStatus.Open && !p.IsShipped;
         return new PurchaseOrderResponse(
             p.Id, p.SupplierId, row.SupplierName, p.Amount, p.PayDate, p.StockDaysLeft,
-            p.IsBestSeller, p.IsShipped, canPostpone, p.Status);
+            p.IsBestSeller, p.IsShipped, canPostpone, row.IsPartialPaymentPlanned, p.Status);
     }
 }

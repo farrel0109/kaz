@@ -71,6 +71,13 @@ internal static class TestDatabase
         new AgentRepository(db, new CashDataRepository(db)), new AgentRunner(llm), new RuleProposer(llm), new AgentJobQueue(),
         Options.Create(limits ?? Limits()));
 
+    public static PaymentService Payments(AppDbContext db, Guid businessId)
+    {
+        var business = new JobBusiness();
+        business.Use(businessId);
+        return new PaymentService(new PaymentRepository(db), new CashDataRepository(db), business);
+    }
+
     /// <summary>Menjalankan run sampai selesai di test, tanpa antrean latar belakang.</summary>
     public static async Task<ServiceResult<FinishedRun>> RunAsync(this AgentService service, AgentRunTrigger trigger, CancellationToken token) =>
         await FinishAsync(service, await service.StartAsync(trigger, token));

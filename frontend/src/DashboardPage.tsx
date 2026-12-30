@@ -100,8 +100,9 @@ export function DashboardPage({ client, onLeave }: Props) {
 
   const { goal } = data
   const plan = data.plans.at(0)
-  // Data yang ditambah pemilik bisa membuat rencana lama tidak bisa dihitung lagi, atau target mustahil menjadi mungkin.
+  // Data yang ditambah atau dibayar pemilik bisa membuat rencana lama tidak bisa dihitung lagi, atau target mustahil menjadi mungkin.
   const isOutdated = plan !== undefined && (plan.cash === null || (plan.status === 'Infeasible' && plan.cash.status === 'Enough'))
+  const paidIds = new Set([...records.invoices, ...records.purchaseOrders].filter((r) => r.status === 'Paid').map((r) => r.id))
   const targetDate = shortDate(goal.targetDate, true)
   const isOnTrack = plan?.status === 'Executed' && plan.cash?.status === 'Enough'
   const cashBefore = plan?.cashBefore ?? data.withoutAction.atTarget
@@ -112,6 +113,7 @@ export function DashboardPage({ client, onLeave }: Props) {
       client={client}
       action={action}
       today={data.today}
+      isPaid={paidIds.has(action.targetId)}
       isLocked={isRunning || (isOutdated && plan.status === 'Proposed')}
       onChanged={load}
       onRunStarted={follow}

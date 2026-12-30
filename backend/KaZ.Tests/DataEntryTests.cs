@@ -139,6 +139,10 @@ public class DataEntryTests
     public async Task Batas_data_tambahan_tidak_terlewati_oleh_permintaan_bersamaan()
     {
         var business = await TestDatabase.CreateBusinessAsync();
+        // Kas nyata dari pembayaran tidak memakai jatah data tambahan.
+        await UseAsync(business, async db => (await TestDatabase.Payments(db, business)
+            .PayInvoiceAsync(await db.Invoices.Select(i => i.Id).FirstAsync(), default)).Value!);
+
         var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(n => AddAsync(business, s => (n % 3) switch
         {
             0 => s.AddInvoiceAsync(Invoice($"Toko {n}"), default),

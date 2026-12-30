@@ -7,12 +7,14 @@ interface Props {
   client: Client
   action: PlanAction
   today: string
+  /** Tagihan atau PO-nya sudah dicatat dibayar, jadi uangnya sudah ada di kas nyata. */
+  isPaid: boolean
   isLocked: boolean
   onChanged: () => Promise<unknown>
   onRunStarted: (runId: string) => void
 }
 
-export function ActionCard({ client, action, today, isLocked, onChanged, onRunStarted }: Props) {
+export function ActionCard({ client, action, today, isPaid, isLocked, onChanged, onRunStarted }: Props) {
   const id = useId()
   const [isAsking, setIsAsking] = useState(false)
   const [isSending, setIsSending] = useState(false)
@@ -87,17 +89,17 @@ export function ActionCard({ client, action, today, isLocked, onChanged, onRunSt
     <li className={isRejected ? 'action is-rejected' : 'action'}>
       <div className="action-head">
         <h3 id={`${id}-title`}>{actionTitle(action)}</h3>
-        <p className="amount">{signedRupiah(action.cashImpact)}</p>
+        <p className="amount">{signedRupiah(isPaid ? 0 : action.cashImpact)}</p>
       </div>
 
       <ul className="facts">
-        <li className="tag">{certaintyText[action.certainty]}</li>
-        {action.isOptional && <li className="tag tag-optional">Opsional</li>}
-        <li>{actionDate(action)}</li>
+        <li className="tag">{isPaid ? 'Sudah dibayar' : certaintyText[action.certainty]}</li>
+        {action.isOptional && !isPaid && <li className="tag tag-optional">Opsional</li>}
+        <li>{isPaid ? 'Sudah tercatat di kas nyata' : actionDate(action)}</li>
         {action.stockDaysLeft !== null && !action.stockWarning && <li>Sisa stok {action.stockDaysLeft} hari</li>}
       </ul>
-      {action.stockWarning && !isRejected && <p className="stock-warning">{action.stockWarning}</p>}
-      {action.reason && <p className="reason">{action.reason}</p>}
+      {action.stockWarning && !isRejected && !isPaid && <p className="stock-warning">{action.stockWarning}</p>}
+      {action.reason && !isPaid && <p className="reason">{action.reason}</p>}
 
       {action.message && !isRejected && (
         <details className="message">
@@ -113,7 +115,7 @@ export function ActionCard({ client, action, today, isLocked, onChanged, onRunSt
         </p>
       )}
       {isExecuted && <p className="stamp stamp-ink">Sudah dijalankan</p>}
-      {isExecuted && action.type === 'COLLECT_INVOICE' && (
+      {isExecuted && !isPaid && action.type === 'COLLECT_INVOICE' && (
         <CustomerReply
           client={client}
           action={action}

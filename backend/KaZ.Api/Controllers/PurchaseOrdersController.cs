@@ -7,7 +7,7 @@ namespace KaZ.Api.Controllers;
 
 [ApiController]
 [Route("api/purchase-orders")]
-public class PurchaseOrdersController(PurchaseOrderService service, DataEntryService entries) : ControllerBase
+public class PurchaseOrdersController(PurchaseOrderService service, DataEntryService entries, PaymentService payments) : ControllerBase
 {
     [HttpGet]
     public Task<List<PurchaseOrderResponse>> GetAll(CancellationToken cancellationToken) => service.GetAllAsync(cancellationToken);
@@ -15,6 +15,11 @@ public class PurchaseOrdersController(PurchaseOrderService service, DataEntrySer
     [HttpPost]
     public async Task<ActionResult<CreatedResponse>> Add(AddPurchaseOrderRequest request, CancellationToken cancellationToken) =>
         ToResult(await entries.AddPurchaseOrderAsync(request, cancellationToken));
+
+    /// <summary>Mencatat pembayaran sebagai kas keluar nyata. Permintaan yang diulang dijawab 409.</summary>
+    [HttpPost("{id:guid}/paid")]
+    public async Task<ActionResult<PaymentResponse>> MarkPaid(Guid id, CancellationToken cancellationToken) =>
+        ToResult(await payments.PayPurchaseOrderAsync(id, cancellationToken));
 
     private ActionResult<T> ToResult<T>(ServiceResult<T> result) where T : class =>
         result.Value is { } value ? value : Problem(result.Error, statusCode: result.StatusCode);

@@ -15,6 +15,8 @@ export interface CashSummary {
 export interface PlanAction {
   id: string
   type: ActionType
+  /** Id invoice atau PO. */
+  targetId: string
   targetName: string
   date: string
   cashImpact: number
@@ -75,6 +77,8 @@ export interface PurchaseOrder {
   stockDaysLeft: number
   isBestSeller: boolean
   isShipped: boolean
+  /** Aksi bayar separuh sudah dijalankan, jadi tidak bisa dicatat lunas dengan nominal penuh. */
+  isPartialPaymentPlanned: boolean
   status: 'Open' | 'Paid'
 }
 
@@ -194,6 +198,8 @@ export function createClient(token: string, onExpired: () => void) {
     addInvoice: (invoice: NewInvoice) => guard(post<{ id: string }>('invoices', token, invoice)),
     addPurchaseOrder: (po: NewPurchaseOrder) => guard(post<{ id: string }>('purchase-orders', token, po)),
     addCashForecast: (entry: NewCashForecast) => guard(post<{ id: string }>('cash-entries', token, entry)),
+    markPaid: (kind: 'invoices' | 'purchase-orders', id: string) =>
+      guard(post<{ amount: number; paidOn: string }>(`${kind}/${id}/paid`, token)),
     startRun: () => guard(post<{ runId: string }>('agent-runs', token)),
     getRun: (id: string, signal: AbortSignal) => guard(request<AgentRun>(`agent-runs/${id}`, token, { signal })),
     reject: (actionId: string, reason: string) =>

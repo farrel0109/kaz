@@ -24,3 +24,6 @@ public record AddCashForecastRequest(
     [property: JsonRequired] CashCertainty Certainty);
 
 public record CreatedResponse(Guid Id);
+
+/// <param name="Amount">Kas nyata yang dicatat, selalu positif.</param>
+public record PaymentResponse(Guid Id, decimal Amount, DateOnly PaidOn);

@@ -24,7 +24,7 @@ public class ResponseMappingTests
         bool isShipped, PurchaseOrderStatus status, bool expected)
     {
         var response = PurchaseOrderService.ToResponse(
-            new PurchaseOrderWithSupplier(new PurchaseOrder { IsShipped = isShipped, Status = status }, "Supplier A"));
+            new PurchaseOrderWithSupplier(new PurchaseOrder { IsShipped = isShipped, Status = status }, "Supplier A", IsPartialPaymentPlanned: false));
 
         Assert.Equal(expected, response.CanPostpone);
     }
