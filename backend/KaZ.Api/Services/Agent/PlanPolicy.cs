@@ -51,6 +51,18 @@ public static class PlanPolicy
         return (after.AtTarget.Cash - before.AtTarget.Cash, isPromised ? CashCertainty.Promised : CashCertainty.Uncertain);
     }
 
+    /// <summary>Rentang tanggal yang diterima untuk satu invoice atau PO, atau null jika tidak ada aksi yang diizinkan.</summary>
+    public static (DateOnly From, DateOnly To)? ValidDates(AgentContext context, Guid targetId)
+    {
+        var end = context.Cash.Goal.TargetDate.AddDays(CashEngine.DaysAfterTarget);
+        // Diuji langsung ke pemeriksaan yang sama, supaya petunjuk untuk LLM tidak pernah berbeda dari aturannya.
+        for (var date = context.Today; date <= end; date = date.AddDays(1))
+        {
+            if (Enum.GetValues<PlanActionType>().Any(type => IsAllowed(context, Action(type, targetId, date)))) return (date, end);
+        }
+        return null;
+    }
+
     private static bool IsAllowed(AgentContext context, ProposedAction action) =>
         Evaluate(context, [action]).Projection is not null;
 

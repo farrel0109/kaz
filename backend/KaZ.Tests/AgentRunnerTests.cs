@@ -137,7 +137,8 @@ public class AgentRunnerTests
 
         Assert.Equal(AgentRunStatus.LimitReached, outcome.Status);
         Assert.Equal(10, _steps.Count);
-        Assert.Equal(100, _steps.Sum(s => s.TokenCount));
+        Assert.Equal(3, llm.Sent.Count);
+        Assert.Equal(300, _steps.Sum(s => s.TokenCount));
     }
 
     [Fact]
@@ -359,4 +360,54 @@ public class AgentRunnerTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.Delay(TimeSpan.FromSeconds(10), budget.Token));
         Assert.True(budget.IsExpired);
     }
+
+    [Fact]
+    public async Task Dua_pemanggilan_terakhir_hanya_untuk_mengajukan_rencana()
+    {
+        var search = Call("proyeksi_kas");
+        var llm = new FakeLlm(Call("cari_piutang"), search, search, search, search, search, search, search, search,
+            Submit("Tagih keduanya.", ("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23")));
+
+        var outcome = await RunAsync(llm, AgentTestData.Context());
+
+        Assert.Equal(AgentRunStatus.Completed, outcome.Status);
+        Assert.Equal(10, _steps.Count);
+        Assert.Contains("\"sisa_pemanggilan\": 2", Spaced(_steps[7].Output));
+        Assert.Contains("hanya untuk ajukan_rencana", _steps[8].Output);
+        Assert.Equal([6, 6, 6, 6, 6, 6, 6, 6, 1, 1], llm.ToolCounts);
+    }
+
+    [Fact]
+    public async Task Simulasi_memberi_status_saran_sisa_dan_tanggal_sah()
+    {
+        var llm = new FakeLlm(Call("cari_piutang"),
+            Simulate(("COLLECT_INVOICE", 7, "2027-01-23")),
+            Simulate(("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23")),
+            Simulate(("COLLECT_INVOICE", 7, "2027-01-08")), Text("selesai"));
+
+        await RunAsync(llm, AgentTestData.Context());
+
+        var results = _steps.Skip(1).Take(3).Select(s => JsonSerializer.Deserialize<JsonElement>(s.Output)).ToList();
+        Assert.Equal([false, true, false], results.Select(r => r.GetProperty("memenuhi_target").GetBoolean()));
+        Assert.Equal(["lanjut_mencari", "ajukan", "lanjut_mencari"], results.Select(r => r.GetProperty("saran").GetString()!.Split(':')[0]));
+        Assert.Equal([8, 7, 6], results.Select(r => r.GetProperty("sisa_pemanggilan").GetInt32()));
+        var dates = results[2].GetProperty("tanggal_sah").EnumerateObject().Single().Value;
+        Assert.Equal(("2027-01-10", "2027-02-24"), (dates.GetProperty("dari").GetString(), dates.GetProperty("sampai").GetString()));
+    }
+
+    [Fact]
+    public void Tanggal_sah_mengikuti_tanggal_bayar_aturan_dan_penolakan()
+    {
+        var context = AgentTestData.Context().ForbidCollecting("Toko Y", Jan31);
+        var tokoY = context.Cash.Invoices.Single(i => i.Amount == 5_000_000m).Id;
+        var po = context.Cash.PurchaseOrders.Single(p => p.Amount == 6_000_000m).Id;
+        var end = new DateOnly(2027, 2, 24);
+
+        Assert.Equal((new DateOnly(2027, 1, 23), end), PlanPolicy.ValidDates(context, po));
+        Assert.Equal((new DateOnly(2027, 2, 1), end), PlanPolicy.ValidDates(context, tokoY));
+        Assert.Null(PlanPolicy.ValidDates(
+            context with { Rejected = new HashSet<RejectedAction> { new(PlanActionType.CollectInvoice, tokoY) } }, tokoY));
+    }
+
+    private static string Spaced(string json) => json.Replace("\":", "\": ").Replace(":  ", ": ");
 }

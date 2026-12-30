@@ -12,10 +12,12 @@ internal sealed class FakeLlm(params Func<IReadOnlyList<LlmMessage>, LlmResponse
 {
     private int _next;
     public List<string> Sent { get; } = [];
+    public List<int> ToolCounts { get; } = [];
 
     public Task<LlmResponse> SendAsync(
         string systemInstruction, IReadOnlyList<LlmMessage> history, IReadOnlyList<LlmTool> tools, TimeBudget budget)
     {
+        ToolCounts.Add(tools.Count);
         Sent.Add(systemInstruction + string.Concat(history.Select(m => m switch
         {
             UserMessage user => user.Text,

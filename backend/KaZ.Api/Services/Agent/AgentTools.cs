@@ -15,15 +15,17 @@ public sealed class AgentTools(AgentContext context)
 {
     private readonly CodeNames _codes = new(context);
 
+    public const string SubmitName = "ajukan_rencana";
+
     public static readonly IReadOnlyList<LlmTool> Definitions =
     [
         new("proyeksi_kas", "Menghitung kas harian tanpa tindakan sampai 30 hari setelah target.", Schema("{}")),
-        new("cari_piutang", "Mengambil invoice yang belum lunas, tanggal janji, dan rata-rata keterlambatan pelanggan.", Schema("{}")),
-        new("cari_po", "Mengambil PO yang belum dibayar, status kirim, sisa hari stok, dan apakah supplier menerima bayar sebagian.", Schema("{}")),
+        new("cari_piutang", "Mengambil invoice yang belum lunas, tanggal janji, rata-rata keterlambatan pelanggan, dan tanggal_sah. Null berarti tidak boleh ditagih.", Schema("{}")),
+        new("cari_po", "Mengambil PO yang belum dibayar, status kirim, sisa hari stok, apakah supplier menerima bayar sebagian, dan tanggal_sah.", Schema("{}")),
         new("baca_aturan_pemilik", "Mengambil larangan pemilik yang masih berlaku dan aksi yang sudah ditolak untuk target ini.", Schema("{}")),
         new("simulasi_rencana", "Menghitung kas jika beberapa aksi dijalankan. Tidak menyimpan apa pun.",
             Schema($$"""{"aksi": {{ActionsSchema}} }""", "aksi")),
-        new("ajukan_rencana",
+        new(SubmitName,
             "Mengajukan rencana kepada pemilik. Backend menghitung ulang dan menolak rencana yang belum mencapai target. "
             + "Isi target_mustahil true dan aksi kosong hanya jika tidak ada kombinasi aksi yang mencapai target.",
             Schema($$"""
@@ -41,6 +43,9 @@ public sealed class AgentTools(AgentContext context)
           "required": ["jenis", "id", "tanggal"]}}
         """;
 
+    /// <summary>Tool yang tersisa saat jatah pemanggilan hampir habis, supaya agen selalu sempat menutup prosesnya.</summary>
+    public static readonly IReadOnlyList<LlmTool> FinalDefinitions = [.. Definitions.Where(t => t.Name == SubmitName)];
+
     public string Mask(string text) => _codes.Mask(text);
 
     public ToolOutcome Execute(string name, JsonElement arguments) => name switch
@@ -50,9 +55,13 @@ public sealed class AgentTools(AgentContext context)
         "cari_po" => PurchaseOrders(),
         "baca_aturan_pemilik" => Rules(),
         "simulasi_rencana" => Simulate(arguments),
-        "ajukan_rencana" => Submit(arguments),
+        SubmitName => Submit(arguments),
         _ => Error("Tool tidak dikenal.", $"Pakai salah satu: {string.Join(", ", Definitions.Select(t => t.Name))}.")
     };
+
+    public static ToolOutcome OnlySubmitLeft() => Error(
+        "Sisa pemanggilan hanya untuk ajukan_rencana.",
+        "Ajukan rencana terbaik yang sudah memenuhi target, atau akui lewat target_mustahil.");
 
     private ToolOutcome Projection()
     {
@@ -75,7 +84,8 @@ public sealed class AgentTools(AgentContext context)
             ["sisa_tagihan"] = i.Amount - i.PaidAmount,
             ["jatuh_tempo"] = Iso(i.DueDate),
             ["tanggal_janji"] = i.PromisedDate is { } promised ? Iso(promised) : null,
-            ["rata_rata_telat_hari"] = context.Customers.Single(c => c.Id == i.CustomerId).AvgDaysLate
+            ["rata_rata_telat_hari"] = context.Customers.Single(c => c.Id == i.CustomerId).AvgDaysLate,
+            ["tanggal_sah"] = ValidDates(i.Id)
         }));
 
     private ToolOutcome PurchaseOrders() => List("po", context.Cash.PurchaseOrders
@@ -89,7 +99,8 @@ public sealed class AgentTools(AgentContext context)
             ["sisa_hari_stok"] = p.StockDaysLeft,
             ["terlaris"] = p.IsBestSeller,
             ["sudah_dikirim"] = p.IsShipped,
-            ["bisa_bayar_sebagian"] = context.Cash.PartialPaymentSupplierIds.Contains(p.SupplierId)
+            ["bisa_bayar_sebagian"] = context.Cash.PartialPaymentSupplierIds.Contains(p.SupplierId),
+            ["tanggal_sah"] = ValidDates(p.Id)
         }));
 
     private ToolOutcome Rules()
@@ -122,10 +133,26 @@ public sealed class AgentTools(AgentContext context)
     {
         if (!TryReadActions(arguments, out var actions, out var error)) return error;
         var result = PlanPolicy.Evaluate(context, actions);
-        return result.Projection is { } projection
+        var outcome = result.Projection is { } projection
             ? new ToolOutcome(Describe(projection))
-            : Error(result.Error!, "Perbaiki atau ganti aksi itu, lalu simulasikan lagi.");
+            : Error(result.Error!, "lanjut_mencari: perbaiki atau ganti aksi itu.");
+
+        var isMet = result.Projection is { TargetMet: true };
+        outcome.Output["memenuhi_target"] = isMet;
+        if (result.Projection is not null)
+        {
+            outcome.Output["saran"] = isMet
+                ? "ajukan: rencana ini sudah memenuhi target. Peringatan ditampilkan otomatis kepada pemilik."
+                : "lanjut_mencari: kas target masih di bawah batas minimum.";
+        }
+        outcome.Output["tanggal_sah"] = new JsonObject(actions.Select(a => a.TargetId).Distinct()
+            .Select(id => KeyValuePair.Create(_codes.CodeOf(id), ValidDates(id))));
+        return outcome;
     }
+
+    private JsonNode? ValidDates(Guid targetId) => PlanPolicy.ValidDates(context, targetId) is { } dates
+        ? new JsonObject { ["dari"] = Iso(dates.From), ["sampai"] = Iso(dates.To) }
+        : null;
 
     private ToolOutcome Submit(JsonElement arguments)
     {
@@ -193,7 +220,7 @@ public sealed class AgentTools(AgentContext context)
     private static JsonObject Describe(CashProjection projection) => new()
     {
         ["status"] = projection.Warnings.Count == 0 ? "success" : "warning",
-        ["target_tercapai"] = projection.TargetMet,
+        ["memenuhi_target"] = projection.TargetMet,
         ["kas_target"] = projection.AtTarget.Cash,
         ["kas_pasti_target"] = projection.AtTarget.CertainCash,
         ["batas_minimum"] = projection.MinimumCash,

@@ -63,7 +63,7 @@ Jika ada aksi yang ditolak, rencana dihitung ulang. LLM memilih urutan tool, dan
 | Backend | ASP.NET Core, satu aplikasi, pola Controller, Service, Repository |
 | Frontend | React, TypeScript, Vite |
 | Database | PostgreSQL, nominal memakai `numeric(18,2)` |
-| LLM | Gemini API lewat interface `ILlmClient`, model utama `gemini-3.5-flash-lite`, cadangan `gemini-3.8-flash`, disimpan di konfigurasi. Alasannya di `docs/uji-agen.md` |
+| LLM | Gemini API lewat interface `ILlmClient`, model utama `gemini-3.5-flash-lite`, cadangan `gemini-3.1-flash-lite`, disimpan di konfigurasi. Alasannya di `docs/uji-agen.md` |
 | Email | Hanya ke kotak uji |
 
 Folder: `backend/KaZ.Api`, `backend/KaZ.Tests`, `frontend`, `docs`.

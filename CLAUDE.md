@@ -65,7 +65,7 @@ LLM yang memilih urutan tool. Jangan menulis urutannya secara tetap di kode.
 - Backend: ASP.NET Core, satu aplikasi, pola Controller, Service, Repository
 - Frontend: React, TypeScript, Vite
 - Database: PostgreSQL, nominal memakai `numeric(18,2)`
-- LLM: Gemini API lewat interface `ILlmClient`. Model utama `gemini-3.5-flash-lite`, cadangan `gemini-3.8-flash`, disimpan di konfigurasi
+- LLM: Gemini API lewat interface `ILlmClient`. Model utama `gemini-3.5-flash-lite`, cadangan `gemini-3.1-flash-lite`, disimpan di konfigurasi
 - Email: hanya ke kotak uji
 
 ## Struktur folder
