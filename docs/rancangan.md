@@ -1,0 +1,131 @@
+# Rancangan KaZ
+
+Dokumen ini menjelaskan rancangan, bukan fitur yang sudah jadi. Aturan produk yang wajib dipatuhi ada di [CLAUDE.md](../CLAUDE.md).
+
+## Skenario acuan
+
+Semua angka fiktif, dalam juta rupiah.
+
+| Komponen | Jumlah |
+| --- | ---: |
+| Kas saat ini | 20 |
+| Pemasukan yang diperkirakan | +8 |
+| Gaji, 25 Januari | -18 |
+| PO A, barang terlaris | -12 |
+| PO B, barang lambat laku | -6 |
+| Operasional | -4 |
+| **Proyeksi kas 25 Januari** | **-12** |
+
+Piutang yang belum masuk hitungan di atas: Toko X 7 dan Toko Y 5.
+
+### Hasil yang wajib dibuktikan unit test
+
+| Kondisi | Kas 25 Januari |
+| --- | ---: |
+| Tanpa tindakan | -12 |
+| Rencana 1: Toko X dan Toko Y membayar | 0 |
+| Rencana 2: Toko X membayar, PO B ditunda | +1 |
+| Toko X mundur ke 28 Januari, PO B tetap ditunda | -6 |
+| Rencana 3: kondisi di atas, PO A dibayar separuh | 0 |
+
+Hasil uji: belum ada.
+
+Catatan penerapan aturan:
+
+- Rencana 1 dan rencana 3 menyisakan 0, sehingga keduanya diberi peringatan "tanpa cadangan".
+- Rencana 3 mengandalkan supplier PO A menerima pembayaran separuh. Sebelum supplier setuju, keringanan itu bukan kas pasti.
+
+### Urutan demo
+
+1. Agen mengajukan rencana 1.
+2. Pemilik menolak menagih Toko Y ("pelanggan lama, jangan ditagih dulu").
+3. Rencana 2 disetujui.
+4. Toko X membalas "baru bisa tanggal 28".
+5. Agen mengajukan rencana 3.
+
+## Alur
+
+1. Pemilik menetapkan target.
+2. Agen membaca data.
+3. Kode menghitung kas.
+4. Agen menyusun rencana.
+5. Kode menguji rencana lewat simulasi.
+6. Pemilik memutuskan setiap aksi.
+7. Eksekutor menjalankan aksi yang disetujui.
+8. Sistem mencatat log dan memantau.
+
+Jika ada aksi yang ditolak, rencana dihitung ulang. LLM memilih urutan tool, dan urutannya tidak ditulis tetap di kode. Agen berhenti setelah 10 pemanggilan tool.
+
+## Arsitektur
+
+| Bagian | Pilihan |
+| --- | --- |
+| Backend | ASP.NET Core, satu aplikasi, pola Controller, Service, Repository |
+| Frontend | React, TypeScript, Vite |
+| Database | PostgreSQL, nominal memakai `numeric(18,2)` |
+| LLM | Gemini API lewat interface `ILlmClient`, usulan model `gemini-3.8-flash`, nama model disimpan di konfigurasi |
+| Email | Hanya ke kotak uji |
+
+Folder: `backend/KaZ.Api`, `backend/KaZ.Tests`, `frontend`, `docs`.
+
+## Tool agen
+
+| Tool | Fungsi | Mengubah data |
+| --- | --- | --- |
+| `proyeksi_kas` | Menghitung kas harian sampai 30 hari setelah target | Tidak |
+| `cari_piutang` | Mengambil invoice terbuka dan riwayat bayar | Tidak |
+| `cari_po` | Mengambil PO yang belum dibayar dan sisa hari stok | Tidak |
+| `baca_aturan_pemilik` | Mengambil larangan dan preferensi pemilik | Tidak |
+| `simulasi_rencana` | Menghitung kas jika beberapa aksi dijalankan | Tidak |
+| `ajukan_rencana` | Menyimpan rencana yang menunggu persetujuan | Draf saja |
+| `usulkan_janji_bayar` | Menangkap tanggal janji dari balasan pelanggan | Draf saja |
+
+Agen tidak punya tool untuk mengirim pesan, mengubah PO, atau menandai lunas.
+
+## Skema database
+
+Ada 16 tabel. Semua tabel data usaha memiliki `business_id`, walaupun tidak selalu ditulis di kolom penting.
+
+| Tabel | Kolom penting |
+| --- | --- |
+| `businesses` | id, name, is_demo, expires_at |
+| `users` | id, business_id, email, password_hash |
+| `customers` | id, name, email, avg_days_late |
+| `suppliers` | id, name, email, allows_partial_payment |
+| `invoices` | id, customer_id, amount, paid_amount, due_date, promised_date, status |
+| `purchase_orders` | id, supplier_id, amount, pay_date, stock_days_left, is_best_seller, status |
+| `cash_entries` | id, entry_date, amount, direction, category, is_forecast, certainty |
+| `cash_goals` | id, description, target_date, minimum_cash, status |
+| `owner_rules` | id, customer_id, supplier_id, rule_type, reason, valid_until |
+| `plans` | id, goal_id, version, projected_cash, explanation, status |
+| `plan_actions` | id, plan_id, action_type, target_id, cash_impact, certainty, payload, status, idempotency_key |
+| `approvals` | id, action_id, user_id, decision, reason, payload_hash, decided_at |
+| `outbound_messages` | id, action_id, recipient, body, status, sent_at |
+| `inbound_messages` | id, invoice_id, body, proposed_date, confirmed_at |
+| `agent_runs` | id, goal_id, trigger, status, started_at, finished_at |
+| `agent_steps` | id, run_id, step_no, tool_name, input, output, duration_ms, token_count |
+
+- Jenis aksi: `COLLECT_INVOICE`, `POSTPONE_PO`, `PARTIAL_PAY_PO`.
+- Status aksi: `PENDING`, `APPROVED`, `REJECTED`, `EXECUTED`, `FAILED`.
+
+## Batas MVP
+
+**Dibuat:**
+
+- Sesi demo tanpa login dengan data terpisah
+- Proyeksi dan simulasi
+- Tiga jenis aksi
+- Persetujuan
+- Email uji
+- Balasan pelanggan yang ditempel manual
+- Log agen
+- Tombol reset
+
+**Ditunda:**
+
+- Banyak cabang
+- Impor CSV
+- Integrasi bank
+- Prediksi machine learning
+- Kirim WhatsApp otomatis
+- Aplikasi mobile

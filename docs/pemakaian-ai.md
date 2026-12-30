@@ -1,0 +1,7 @@
+# Log pemakaian AI
+
+Setiap bantuan AI dicatat di sini. Kolom peninjau diisi oleh anggota tim yang memeriksa hasilnya.
+
+| Tanggal | Alat | Bagian yang dibantu | Ditinjau oleh |
+| --- | --- | --- | --- |
+| Sampai 30 Desember 2026 | Claude | Analisis handbook, brainstorming ide, rancangan awal arsitektur dan database, layout awal poster, perkiraan pertanyaan juri, jadwal kerja, dan dokumen konteks ini | |
