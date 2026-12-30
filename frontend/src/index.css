@@ -377,6 +377,33 @@ dd {
   transform: rotate(-3deg);
 }
 
+.stamp-ink {
+  margin-block: 0.6rem;
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.message summary {
+  width: fit-content;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.message p {
+  max-width: 65ch;
+  margin-top: 0.5rem;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--ink-line);
+}
+
+.execute {
+  display: grid;
+  justify-items: start;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+}
+
 .slip {
   display: grid;
   gap: 0.6rem;

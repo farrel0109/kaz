@@ -133,6 +133,49 @@ namespace KaZ.Api.Data.Migrations
                     b.ToTable("agent_steps", (string)null);
                 });
 
+            modelBuilder.Entity("KaZ.Api.Models.Approval", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("action_id");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("business_id");
+
+                    b.Property<DateTimeOffset>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("decision");
+
+                    b.Property<string>("PayloadHash")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("payload_hash");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_approvals");
+
+                    b.HasIndex("BusinessId", "ActionId")
+                        .HasDatabaseName("ix_approvals_business_id_action_id");
+
+                    b.ToTable("approvals", (string)null);
+                });
+
             modelBuilder.Entity("KaZ.Api.Models.Business", b =>
                 {
                     b.Property<Guid>("Id")
@@ -339,6 +382,54 @@ namespace KaZ.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("KaZ.Api.Models.OutboundMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("action_id");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("body");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("business_id");
+
+                    b.Property<string>("Recipient")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("recipient");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_outbound_messages");
+
+                    b.HasIndex("ActionId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_outbound_messages_action_id");
+
+                    b.HasIndex("BusinessId", "ActionId")
+                        .HasDatabaseName("ix_outbound_messages_business_id_action_id");
+
+                    b.ToTable("outbound_messages", (string)null);
+                });
+
             modelBuilder.Entity("KaZ.Api.Models.OwnerRule", b =>
                 {
                     b.Property<Guid>("Id")
@@ -494,6 +585,9 @@ namespace KaZ.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_plan_actions");
 
+                    b.HasAlternateKey("BusinessId", "Id")
+                        .HasName("ak_plan_actions_business_id_id");
+
                     b.HasIndex("IdempotencyKey")
                         .IsUnique()
                         .HasDatabaseName("ix_plan_actions_idempotency_key");
@@ -627,6 +721,24 @@ namespace KaZ.Api.Data.Migrations
                         .HasConstraintName("fk_agent_steps_agent_runs_business_id_run_id");
                 });
 
+            modelBuilder.Entity("KaZ.Api.Models.Approval", b =>
+                {
+                    b.HasOne("KaZ.Api.Models.Business", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_approvals_businesses_business_id");
+
+                    b.HasOne("KaZ.Api.Models.PlanAction", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessId", "ActionId")
+                        .HasPrincipalKey("BusinessId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_approvals_plan_actions_business_id_action_id");
+                });
+
             modelBuilder.Entity("KaZ.Api.Models.CashEntry", b =>
                 {
                     b.HasOne("KaZ.Api.Models.Business", null)
@@ -673,6 +785,24 @@ namespace KaZ.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_invoices_customers_business_id_customer_id");
+                });
+
+            modelBuilder.Entity("KaZ.Api.Models.OutboundMessage", b =>
+                {
+                    b.HasOne("KaZ.Api.Models.Business", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_outbound_messages_businesses_business_id");
+
+                    b.HasOne("KaZ.Api.Models.PlanAction", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessId", "ActionId")
+                        .HasPrincipalKey("BusinessId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_outbound_messages_plan_actions_business_id_action_id");
                 });
 
             modelBuilder.Entity("KaZ.Api.Models.OwnerRule", b =>

@@ -18,6 +18,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentBusine
     public DbSet<OwnerRule> OwnerRules => Set<OwnerRule>();
     public DbSet<Plan> Plans => Set<Plan>();
     public DbSet<PlanAction> PlanActions => Set<PlanAction>();
+    public DbSet<Approval> Approvals => Set<Approval>();
+    public DbSet<OutboundMessage> OutboundMessages => Set<OutboundMessage>();
     public DbSet<AgentRun> AgentRuns => Set<AgentRun>();
     public DbSet<AgentStep> AgentSteps => Set<AgentStep>();
 
@@ -45,6 +47,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentBusine
         Reference<OwnerRule, Supplier>(modelBuilder, nameof(OwnerRule.SupplierId));
         Reference<Plan, CashGoal>(modelBuilder, nameof(Plan.GoalId));
         Reference<PlanAction, Plan>(modelBuilder, nameof(PlanAction.PlanId));
+        Reference<Approval, PlanAction>(modelBuilder, nameof(Approval.ActionId));
+        Reference<OutboundMessage, PlanAction>(modelBuilder, nameof(OutboundMessage.ActionId));
         Reference<AgentRun, CashGoal>(modelBuilder, nameof(AgentRun.GoalId));
         Reference<AgentStep, AgentRun>(modelBuilder, nameof(AgentStep.RunId));
 
@@ -56,6 +60,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentBusine
 
         modelBuilder.Entity<OwnerRule>().ToTable(t => t.HasCheckConstraint(
             "ck_owner_rules_target", "num_nonnulls(customer_id, supplier_id) = 1"));
+        modelBuilder.Entity<OutboundMessage>().HasIndex(m => m.ActionId).IsUnique();
         modelBuilder.Entity<Plan>().HasIndex(p => new { p.GoalId, p.Version }).IsUnique();
         modelBuilder.Entity<PlanAction>(action =>
         {

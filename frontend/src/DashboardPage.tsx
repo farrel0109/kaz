@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActionCard } from './ActionCard'
 import { type AgentRun, type CashSummary, type Client, type Dashboard, messageOf, type Plan } from './api'
+import { ExecutePlan } from './ExecutePlan'
 import { rupiah, shortDate, withMinus } from './format'
 import { RunLog } from './RunLog'
 
@@ -156,14 +157,16 @@ export function DashboardPage({ client, onLeave }: Props) {
               {error}
             </p>
           )}
-          <button
-            type="button"
-            className={plan && !failure ? 'button' : 'button button-main'}
-            onClick={() => void start()}
-            disabled={isRunning || failure?.canRetry === false}
-          >
-            {startLabel(isRunning, failure !== null, plan)}
-          </button>
+          {plan?.status !== 'Executed' && (
+            <button
+              type="button"
+              className={plan && !failure ? 'button' : 'button button-main'}
+              onClick={() => void start()}
+              disabled={isRunning || failure?.canRetry === false}
+            >
+              {startLabel(isRunning, failure !== null, plan)}
+            </button>
+          )}
         </aside>
 
         {plan && plan.actions.length > 0 && (
@@ -183,7 +186,7 @@ export function DashboardPage({ client, onLeave }: Props) {
                   action={action}
                   today={data.today}
                   isLocked={isRunning}
-                  onRejected={() => void load()}
+                  onChanged={load}
                   onRunStarted={follow}
                 />
               ))}
@@ -198,6 +201,9 @@ export function DashboardPage({ client, onLeave }: Props) {
             )}
             {plan.actions.some((a) => a.isOptional) && (
               <p className="small">Opsional: target tetap tercapai tanpa aksi itu, selama aksi lain berjalan.</p>
+            )}
+            {(plan.status === 'Proposed' || plan.status === 'Executed') && (
+              <ExecutePlan key={plan.id} client={client} plan={plan} isLocked={isRunning} onChanged={load} />
             )}
           </section>
         )}

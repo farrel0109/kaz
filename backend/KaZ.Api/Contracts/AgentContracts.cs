@@ -5,11 +5,14 @@ using KaZ.Api.Services.Agent;
 
 namespace KaZ.Api.Contracts;
 
+/// <param name="Message">Pesan yang akan dikirim, atau yang sudah masuk kotak uji jika aksinya sudah dijalankan.</param>
+/// <param name="ContentHash">Dikirim balik saat menyetujui. Null jika aksi tidak bisa disetujui.</param>
 /// <param name="StockWarning">Hanya untuk PO barang terlaris yang disentuh rencana.</param>
 public record PlanActionResponse(
     Guid Id, PlanActionType Type, Guid TargetId, string TargetName, DateOnly Date,
     decimal CashImpact, CashCertainty Certainty, PlanActionStatus Status,
-    string Reason, bool IsOptional, int? StockDaysLeft, string? StockWarning);
+    string Reason, bool IsOptional, int? StockDaysLeft, string? StockWarning,
+    string? Message, string? ContentHash);
 
 /// <summary>Keadaan kas satu proyeksi. Semua kalimatnya dibuat kode.</summary>
 public record CashSummaryResponse(
@@ -42,6 +45,12 @@ public record DashboardResponse(
 public record AgentRunRefResponse(Guid Id, AgentRunStatus Status);
 
 public record RejectActionRequest([Required, StringLength(500)] string Reason);
+
+public record ApproveActionRequest([Required, StringLength(64)] string ContentHash);
+
+public record ApprovalResponse(Guid ActionId, DateTimeOffset DecidedAt);
+
+public record ExecutionResponse(Guid PlanId, int MessageCount);
 
 /// <summary>Usulan aturan untuk pemilik. FromLlm false berarti LLM gagal dan nilainya adalah usulan bawaan.</summary>
 public record RuleProposalResponse(OwnerRuleType RuleType, DateOnly ValidUntil, string Reason, bool FromLlm);

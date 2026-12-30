@@ -7,17 +7,20 @@ interface Props {
   action: PlanAction
   today: string
   isLocked: boolean
-  onRejected: () => void
+  onChanged: () => Promise<unknown>
   onRunStarted: (runId: string) => void
 }
 
-export function ActionCard({ client, action, today, isLocked, onRejected, onRunStarted }: Props) {
+export function ActionCard({ client, action, today, isLocked, onChanged, onRunStarted }: Props) {
   const id = useId()
   const [isAsking, setIsAsking] = useState(false)
   const [isSending, setIsSending] = useState(false)
   const [proposal, setProposal] = useState<RuleProposal | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [hasJustApproved, setHasJustApproved] = useState(false)
   const isRejected = action.status === 'REJECTED'
+  const isExecuted = action.status === 'EXECUTED'
+  const isApproved = action.status === 'APPROVED'
 
   async function send(work: () => Promise<void>) {
     setIsSending(true)
@@ -41,10 +44,21 @@ export function ActionCard({ client, action, today, isLocked, onRejected, onRunS
         setIsAsking(false)
       } finally {
         // Penolakan bisa sudah tersimpan walaupun jawabannya gagal sampai.
-        onRejected()
+        void onChanged()
       }
     })
   }
+
+  const approve = (contentHash: string) =>
+    void send(async () => {
+      try {
+        await client.approve(action.id, contentHash)
+        setHasJustApproved(true)
+      } finally {
+        // Jika ditolak server, isi kartu mungkin sudah berubah dan harus dibaca lagi.
+        await onChanged()
+      }
+    })
 
   function confirmRule(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -84,29 +98,47 @@ export function ActionCard({ client, action, today, isLocked, onRejected, onRunS
       {action.stockWarning && !isRejected && <p className="stock-warning">{action.stockWarning}</p>}
       {action.reason && <p className="reason">{action.reason}</p>}
 
-      {isRejected && <p className="stamp">Ditolak</p>}
+      {action.message && !isRejected && (
+        <details className="message">
+          <summary>{isExecuted ? 'Pesan di kotak uji' : 'Baca pesan yang akan dikirim'}</summary>
+          <p>{action.message}</p>
+        </details>
+      )}
 
-      {!isRejected && !isAsking && (
+      {isRejected && <p className="stamp">Ditolak</p>}
+      {isApproved && (
+        <p className="stamp stamp-ink" tabIndex={-1} ref={hasJustApproved ? focusOnMount : undefined}>
+          Disetujui
+        </p>
+      )}
+      {isExecuted && <p className="stamp stamp-ink">Sudah dijalankan</p>}
+
+      {!isRejected && !isExecuted && !isAsking && (
         <div className="buttons">
           <button
             type="button"
             className="button button-reject"
             aria-describedby={`${id}-title`}
-            disabled={isLocked}
+            disabled={isLocked || isSending}
             onClick={() => setIsAsking(true)}
           >
             Tolak
           </button>
-          <button type="button" className="button" aria-describedby={`${id}-title ${id}-later`} disabled>
-            Setuju
-          </button>
-          <span className="small" id={`${id}-later`}>
-            Tersedia di tahap berikutnya
-          </span>
+          {action.status === 'PENDING' && action.contentHash && (
+            <button
+              type="button"
+              className="button button-main"
+              aria-describedby={`${id}-title`}
+              disabled={isLocked || isSending}
+              onClick={() => approve(action.contentHash!)}
+            >
+              {isSending ? 'Menyimpan…' : 'Setuju'}
+            </button>
+          )}
         </div>
       )}
 
-      {!isRejected && isAsking && (
+      {!isRejected && !isExecuted && isAsking && (
         <form className="slip" onSubmit={reject}>
           <label htmlFor={`${id}-reason`}>Kenapa aksi ini ditolak?</label>
           <textarea
@@ -158,5 +190,5 @@ export function ActionCard({ client, action, today, isLocked, onRejected, onRunS
   )
 }
 
-/** Formulir penolakan hilang setelah dikirim, jadi fokus keyboard dipindahkan ke usulannya. */
+/** Tombol atau formulir hilang setelah dikirim, jadi fokus keyboard dipindahkan ke hasilnya. */
 const focusOnMount = (element: HTMLElement | null) => element?.focus()

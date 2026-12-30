@@ -109,9 +109,22 @@ Batasnya: hanya nama yang ada di database yang dikenali. Singkatan, salah ketik,
 - Aksi diberi label opsional jika target tetap tercapai tanpanya, selama aksi lain tetap berjalan.
 - Aturan yang dikonfirmasi pemilik juga berlaku untuk target berikutnya, sampai masa berlakunya habis.
 
+## Persetujuan dan eksekusi
+
+1. `POST /api/plan-actions/{id}/approve` menyetujui satu aksi. Halaman mengirim balik hash isi yang ditampilkan, jadi isi lain tidak ikut disetujui.
+2. `POST /api/plans/{id}/execute` menjalankan rencana. Jawabannya 409 selama masih ada aksi yang belum disetujui.
+3. Sebelum berjalan, eksekutor mencocokkan catatan di `approvals` dengan hash isi terbaru, lalu memeriksa ulang status invoice, status PO, aturan pemilik, dan simulasi kas.
+4. Semua aksi berjalan dalam satu transaksi, atau tidak ada yang berjalan. Baris rencana dikunci, dan `outbound_messages.action_id` unik, sehingga permintaan yang diulang tidak membuat pesan kedua.
+
+- Hash mencakup jenis aksi, sasaran, tanggal, penerima, dan isi pesan. Jika berubah, persetujuan aksi itu batal dan aksinya kembali menunggu.
+- Pesan ditulis kode dari data, bukan LLM. Pesan hanya disimpan di `outbound_messages` sebagai kotak uji, dan tidak ada email yang keluar.
+- Menjalankan rencana tidak mengubah invoice, PO, atau kas, karena pelanggan belum membayar dan supplier belum setuju.
+- Aksi yang sudah disetujui masih bisa ditolak sebelum dijalankan.
+- Setelah rencana dijalankan, agen tidak membuat versi baru untuk target yang sama. Aturan ini perlu dibuka lagi saat balasan pelanggan dibuat.
+
 ## Skema database
 
-Ada 16 tabel. Semua tabel data usaha memiliki `business_id`, walaupun tidak selalu ditulis di kolom penting.
+Rancangannya 16 tabel, dan 14 sudah dibuat. `users`, `inbound_messages`, dan kolom `approvals.user_id` belum ada karena demo tidak memakai login. Semua tabel data usaha memiliki `business_id`, walaupun tidak selalu ditulis di kolom penting.
 
 | Tabel | Kolom penting |
 | --- | --- |
@@ -133,7 +146,7 @@ Ada 16 tabel. Semua tabel data usaha memiliki `business_id`, walaupun tidak sela
 | `agent_steps` | id, run_id, step_no, tool_name, input, output, duration_ms, token_count, model |
 
 - Jenis aksi: `COLLECT_INVOICE`, `POSTPONE_PO`, `PARTIAL_PAY_PO`.
-- Status aksi: `PENDING`, `APPROVED`, `REJECTED`, `EXECUTED`, `FAILED`.
+- Status aksi: `PENDING`, `APPROVED`, `REJECTED`, `EXECUTED`, `FAILED`. `FAILED` belum dipakai, karena aksi yang tidak lolos pemeriksaan tidak dijalankan.
 
 ## Batas MVP
 

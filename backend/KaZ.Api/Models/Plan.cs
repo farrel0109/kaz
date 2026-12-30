@@ -7,7 +7,8 @@ public enum PlanStatus
     Proposed,
     Rejected,
     Infeasible,
-    Superseded
+    Superseded,
+    Executed
 }
 
 public class Plan : IBusinessOwned

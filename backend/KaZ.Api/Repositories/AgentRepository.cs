@@ -111,17 +111,28 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
             .SetProperty(r => r.Status, AgentRunStatus.Failed)
             .SetProperty(r => r.FinishedAt, DateTimeOffset.UtcNow), CancellationToken.None);
 
-    /// <summary>Menyimpan versi baru, menandai versi lama, dan menutup run dalam satu transaksi.</summary>
-    public async Task<Plan> SavePlanAsync(
+    public Task<bool> HasExecutedPlanAsync(Guid goalId, CancellationToken cancellationToken) =>
+        db.Plans.AnyAsync(p => p.GoalId == goalId && p.Status == PlanStatus.Executed, cancellationToken);
+
+    /// <summary>
+    /// Menyimpan versi baru, menandai versi lama, dan menutup run dalam satu transaksi.
+    /// False jika pemilik menjalankan rencana lama selama agen bekerja.
+    /// </summary>
+    public async Task<bool> TrySavePlanAsync(
         AgentRun run, Plan plan, IReadOnlyList<PlanAction> actions, AgentRunStatus status, CancellationToken cancellationToken)
     {
-        var previous = await db.Plans.Where(p => p.GoalId == plan.GoalId).ToListAsync(cancellationToken);
-        plan.Version = previous.Select(p => p.Version).DefaultIfEmpty().Max() + 1;
-        previous.ForEach(p => p.Status = PlanStatus.Superseded);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // Pembaruan ini menunggu eksekusi yang sedang berjalan, jadi pemeriksaan sesudahnya selalu melihat hasilnya.
+        await db.Plans.Where(p => p.GoalId == plan.GoalId && p.Status != PlanStatus.Executed)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, PlanStatus.Superseded), cancellationToken);
+        if (await HasExecutedPlanAsync(plan.GoalId, cancellationToken)) return false;
+
+        plan.Version = (await db.Plans.Where(p => p.GoalId == plan.GoalId).MaxAsync(p => (int?)p.Version, cancellationToken) ?? 0) + 1;
         db.Plans.Add(plan);
         db.PlanActions.AddRange(actions);
         await FinishRunAsync(run, status);
-        return plan;
+        await transaction.CommitAsync(CancellationToken.None);
+        return true;
     }
 
     public Task<List<Plan>> GetPlansAsync(CancellationToken cancellationToken) =>
@@ -138,20 +149,34 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
         return (action, await db.Plans.AsNoTracking().SingleAsync(p => p.Id == action.PlanId, cancellationToken));
     }
 
-    /// <summary>False jika aksi sudah diputuskan oleh permintaan lain.</summary>
-    public async Task<bool> TryRejectAsync(PlanAction action, CancellationToken cancellationToken)
+    /// <summary>False jika aksi sudah ditolak atau rencananya sudah dijalankan oleh permintaan lain.</summary>
+    public async Task<bool> TryRejectAsync(
+        PlanAction action, string reason, string payloadHash, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // Rencana dikunci lebih dulu, dengan urutan yang sama seperti persetujuan dan eksekusi.
+        var plans = await db.Plans
+            .Where(p => p.Id == action.PlanId && (p.Status == PlanStatus.Proposed || p.Status == PlanStatus.Rejected))
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, PlanStatus.Rejected), cancellationToken);
+        if (plans == 0) return false;
         var rejected = await db.PlanActions
-            .Where(a => a.Id == action.Id && a.Status == PlanActionStatus.Pending)
+            .Where(a => a.Id == action.Id && (a.Status == PlanActionStatus.Pending || a.Status == PlanActionStatus.Approved))
             .ExecuteUpdateAsync(s => s.SetProperty(a => a.Status, PlanActionStatus.Rejected), cancellationToken);
         if (rejected == 0) return false;
 
-        await db.Plans.Where(p => p.Id == action.PlanId)
-            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, PlanStatus.Rejected), cancellationToken);
+        db.Approvals.Add(new Approval
+        {
+            Id = Guid.NewGuid(), BusinessId = action.BusinessId, ActionId = action.Id, Decision = ApprovalDecision.Rejected,
+            Reason = reason, PayloadHash = payloadHash, DecidedAt = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
     }
+
+    /// <summary>Isi pesan yang sudah masuk kotak uji, menurut id aksinya.</summary>
+    public Task<Dictionary<Guid, string>> GetMessagesAsync(CancellationToken cancellationToken) =>
+        db.OutboundMessages.ToDictionaryAsync(m => m.ActionId, m => m.Body, cancellationToken);
 
     public async Task AddRuleAsync(OwnerRule rule, CancellationToken cancellationToken)
     {

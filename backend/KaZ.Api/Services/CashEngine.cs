@@ -77,6 +77,9 @@ public static class CashEngine
     public static DateOnly? StartDate(CashData data) =>
         data.Entries.Where(e => !e.IsForecast).Max(e => (DateOnly?)e.EntryDate);
 
+    /// <summary>Bagian yang dibayar sesuai jadwal semula saat PO dibayar separuh.</summary>
+    public static decimal FirstHalf(decimal amount) => Math.Round(amount / 2, 2);
+
     private static CashResult Reject(string error) => new(null, error);
 
     private static List<Flow> BaseFlows(CashData data, DateOnly start)
@@ -124,7 +127,7 @@ public static class CashEngine
         {
             if (!data.PartialPaymentSupplierIds.Contains(po.SupplierId))
                 return "Supplier PO ini tidak menerima pembayaran sebagian.";
-            deferred -= Math.Round(po.Amount / 2, 2);
+            deferred -= FirstHalf(po.Amount);
         }
 
         // Keringanan belum disetujui supplier, jadi kas pasti tetap memakai jadwal bayar semula.

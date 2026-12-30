@@ -25,12 +25,16 @@ export interface PlanAction {
   stockDaysLeft: number | null
   /** Hanya untuk PO barang terlaris yang disentuh rencana. */
   stockWarning: string | null
+  /** Pesan yang akan dikirim, atau yang sudah masuk kotak uji. */
+  message: string | null
+  /** Isi yang dilihat pemilik. Null jika aksi tidak bisa disetujui. */
+  contentHash: string | null
 }
 
 export interface Plan {
   id: string
   version: number
-  status: 'Proposed' | 'Rejected' | 'Infeasible' | 'Superseded'
+  status: 'Proposed' | 'Rejected' | 'Infeasible' | 'Superseded' | 'Executed'
   projectedCash: number
   explanation: string
   cash: CashSummary | null
@@ -112,6 +116,9 @@ export function createClient(token: string, onExpired: () => void) {
     getRun: (id: string, signal: AbortSignal) => guard(request<AgentRun>(`agent-runs/${id}`, token, { signal })),
     reject: (actionId: string, reason: string) =>
       guard(post<RuleProposal>(`plan-actions/${actionId}/reject`, token, { reason })),
+    approve: (actionId: string, contentHash: string) =>
+      guard(post<{ actionId: string }>(`plan-actions/${actionId}/approve`, token, { contentHash })),
+    execute: (planId: string) => guard(post<{ messageCount: number }>(`plans/${planId}/execute`, token)),
     confirmRule: (actionId: string, rule: Omit<RuleProposal, 'fromLlm'>) =>
       guard(post<{ runId: string }>(`plan-actions/${actionId}/confirm-rule`, token, rule)),
   }
