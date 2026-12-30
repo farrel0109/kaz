@@ -1,4 +1,5 @@
 using KaZ.Api.Contracts;
+using KaZ.Api.Data;
 using KaZ.Api.Models;
 using KaZ.Api.Services.Agent;
 using Microsoft.EntityFrameworkCore;
@@ -32,18 +33,37 @@ public class GeminiLiveTests(ITestOutputHelper output)
         var tokoY = first.Plan?.Actions.FirstOrDefault(a => a.TargetName == "Toko Y");
         if (tokoY is null)
         {
-            output.WriteLine("Rencana pertama tidak menagih Toko Y, jadi penolakan tidak bisa diuji pada percobaan ini.");
+            Assert.Fail("Tidak ada rencana yang menagih Toko Y, jadi penolakan tidak bisa diuji pada percobaan ini.");
             return;
         }
+        await RejectTokoYAsync(db, service, tokoY.Id);
+    }
 
-        var proposal = (await service.RejectAsync(tokoY.Id, "Toko Y pelanggan lama, jangan ditagih dulu sampai akhir bulan", default)).Value!;
+    /// <summary>Versi 1 dibuat LLM palsu, supaya penolakan bisa diuji dengan satu kali jalan Gemini asli.</summary>
+    [GeminiLiveFact]
+    public async Task Toko_y_ditolak_dengan_versi_1_dari_llm_palsu()
+    {
+        var business = await TestDatabase.CreateBusinessAsync();
+        await using var db = TestDatabase.Create(business);
+        var first = (await TestDatabase.Service(db, new FakeLlm(
+            FakeLlm.Call("cari_piutang"),
+            FakeLlm.Submit("Tagih keduanya.", ("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23"))))
+            .RunAsync(AgentRunTrigger.Manual, default)).Value!;
+
+        await RejectTokoYAsync(
+            db, TestDatabase.Service(db, CreateGemini()), first.Plan!.Actions.Single(a => a.TargetName == "Toko Y").Id);
+    }
+
+    private async Task RejectTokoYAsync(AppDbContext db, AgentService service, Guid actionId)
+    {
+        var proposal = (await service.RejectAsync(actionId, "Toko Y pelanggan lama, jangan ditagih dulu sampai akhir bulan", default)).Value!;
         var proposalRun = await db.AgentRuns.SingleAsync(r => r.Trigger == AgentRunTrigger.RuleProposal);
         var proposalStep = (await service.GetRunAsync(proposalRun.Id, default))!.Steps.Single();
         output.WriteLine($"== Usulan aturan: {proposalRun.Status}, {proposalStep.TokenCount} token, {proposalStep.DurationMs} ms");
         output.WriteLine($"1. {proposalStep.ToolName} {proposalStep.Input} => {proposalStep.Output}");
         output.WriteLine($"Sesudah usulan aturan: {_gemini!.Calls} panggilan LLM");
         output.WriteLine($"Usulan aturan: {proposal.RuleType} sampai {proposal.ValidUntil:yyyy-MM-dd}, dari LLM: {proposal.FromLlm}");
-        var second = (await service.ConfirmRuleAsync(tokoY.Id, new ConfirmRuleRequest
+        var second = (await service.ConfirmRuleAsync(actionId, new ConfirmRuleRequest
         {
             RuleType = proposal.RuleType, ValidUntil = proposal.ValidUntil, Reason = proposal.Reason
         }, default)).Value!;
@@ -99,7 +119,7 @@ public class GeminiLiveTests(ITestOutputHelper output)
         output.WriteLine($"== {scenario}: {result.Status}, {log.TotalTokens} token, {log.Steps.Sum(s => s.DurationMs)} ms; "
             + $"sejauh ini {_gemini!.Calls} panggilan LLM, menunggu 429 {_gemini.Waited.TotalSeconds} detik");
         foreach (var step in log.Steps)
-            output.WriteLine($"{step.StepNo}. {step.ToolName} {step.Input} => {step.Output}");
+            output.WriteLine($"{step.StepNo}. [{step.DurationMs} ms, {step.TokenCount} token] {step.ToolName} {step.Input} => {step.Output}");
         output.WriteLine(result.Message);
         foreach (var action in result.Plan?.Actions ?? [])
             output.WriteLine($"- {action.Type} {action.TargetName} {action.Date:yyyy-MM-dd} {action.CashImpact}");
