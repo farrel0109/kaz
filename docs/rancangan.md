@@ -64,7 +64,7 @@ Jika ada aksi yang ditolak, rencana dihitung ulang. LLM memilih urutan tool, dan
 | Frontend | React, TypeScript, Vite |
 | Database | PostgreSQL, nominal memakai `numeric(18,2)` |
 | LLM | Gemini API lewat interface `ILlmClient`, model utama `gemini-3.5-flash-lite`, cadangan `gemini-3.1-flash-lite`, disimpan di konfigurasi. Alasannya di `docs/uji-agen.md` |
-| Email | Hanya ke kotak uji |
+| Pesan | Hanya ke kotak uji. Pemilik bisa membukanya di WhatsApp dan mengirimnya sendiri |
 
 Folder: `backend/KaZ.Api`, `backend/KaZ.Tests`, `frontend`, `docs`.
 
@@ -119,21 +119,35 @@ Batasnya: hanya nama yang ada di database yang dikenali. Singkatan, salah ketik,
 4. Semua aksi berjalan dalam satu transaksi, atau tidak ada yang berjalan. Baris rencana dikunci, dan `outbound_messages.action_id` unik, sehingga permintaan yang diulang tidak membuat pesan kedua.
 
 - Hash mencakup jenis aksi, sasaran, tanggal, penerima, dan isi pesan. Jika berubah, persetujuan aksi itu batal dan aksinya kembali menunggu.
-- Pesan ditulis kode dari data, bukan LLM. Pesan hanya disimpan di `outbound_messages` sebagai kotak uji, dan tidak ada email yang keluar.
+- Pesan ditulis kode dari data, bukan LLM. Pesan hanya disimpan di `outbound_messages` sebagai kotak uji, dan KaZ tidak mengirim apa pun.
+- Aksi yang sudah dijalankan punya tombol "Buka di WhatsApp" (`https://wa.me/?text=...`) tanpa nomor. Pemilik memilih penerima dan mengirimnya sendiri. KaZ tidak tahu pesannya jadi dikirim atau tidak, jadi halaman tidak menulis "terkirim".
 - Menjalankan rencana tidak mengubah invoice, PO, atau kas, karena pelanggan belum membayar dan supplier belum setuju.
 - Aksi yang sudah disetujui masih bisa ditolak sebelum dijalankan.
 - Setelah rencana dijalankan, versi baru hanya dibuat jika target tidak lagi tercapai, misalnya karena janji bayar pelanggan mundur.
 
 ## Balasan pelanggan dan rencana lanjutan
 
-1. `POST /api/plan-actions/{id}/reply` menerima teks balasan yang ditempel pemilik, hanya untuk tagihan yang pesannya sudah dikirim. LLM hanya menangkap tanggal janji lewat `usulkan_janji_bayar`.
+1. `POST /api/plan-actions/{id}/reply` menerima teks balasan yang ditempel pemilik, hanya untuk tagihan yang aksinya sudah dijalankan. LLM hanya menangkap tanggal janji lewat `usulkan_janji_bayar`.
 2. `POST /api/inbound-messages/{id}/confirm` menyimpan tanggal yang disetujui atau diubah pemilik ke `invoices.promised_date`. Sebelum itu, kas tidak berubah.
 3. Kas dihitung ulang. Jika target tidak lagi tercapai, agen langsung menyusun rencana lanjutan.
 
-- Aksi yang pesannya sudah dikirim menjadi dasar hitungan rencana lanjutan. Agen hanya mengajukan aksi tambahan, dan backend menolak aksi untuk invoice atau PO yang sama. Jadi tidak ada pihak yang menerima pesan kedua untuk hal yang sama.
+- Aksi yang sudah dijalankan menjadi dasar hitungan rencana lanjutan. Agen hanya mengajukan aksi tambahan, dan backend menolak aksi untuk invoice atau PO yang sama. Jadi tidak ada pihak yang menerima pesan kedua untuk hal yang sama.
 - Tagihan dengan janji bayar dihitung sebagai kas dijanjikan pada tanggal janjinya. Janji yang melewati 30 hari setelah target tidak dihitung.
 - Jika LLM gagal atau balasan tidak menyebut waktu yang jelas, tanggalnya diisi pemilik. Kode tidak menebak.
 - Balasan supplier belum didukung, jadi keringanan PO tetap berstatus belum pasti.
+
+## Data dari pemilik
+
+1. `POST /api/invoices` dan `POST /api/purchase-orders` menambah invoice atau PO, untuk pelanggan atau supplier lama maupun baru.
+2. `POST /api/cash-entries` menambah perkiraan kas. Kas nyata tidak bisa diisi lewat form.
+3. `POST /api/invoices/{id}/paid` dan `POST /api/purchase-orders/{id}/paid` mencatat pembayaran setelah pemilik mengonfirmasi di halaman.
+
+- Semua isian diperiksa di server. Batasnya 50 data tambahan per sesi (`Demo:RowsPerSession`), dihitung bergantian sehingga permintaan bersamaan tidak bisa melewatinya. Pembayaran tidak memakai jatah ini.
+- Status `Paid` dan kas nyata disimpan dalam satu transaksi. Invoice dicatat sebesar sisa tagihan, PO sebesar nominal penuh.
+- Tanggal kas nyata selalu "hari ini" menurut data, yaitu awal proyeksi mesin kas, bukan jam server. Tanggal lain akan menggeser awal proyeksi dan membuang perkiraan sebelum tanggal itu.
+- Perubahan status hanya berhasil dari `Open`, jadi klik kedua dijawab 409 dan kas tidak dicatat dua kali.
+- Agen tidak punya tool untuk menambah data atau mencatat pembayaran, dan perubahan data tidak menjalankan agen. Jika rencana lama tidak bisa dihitung lagi, halaman meminta pemilik menyusun ulang.
+- **Belum tersedia:** pencatatan pembayaran sebagian dan pembatalan pembayaran. PO yang aksi bayar separuhnya sudah dijalankan tidak punya tombol "Sudah dibayar", dan server menjawab 409, supaya nominal penuh tidak tercatat keliru.
 
 ## Skema database
 
@@ -172,6 +186,9 @@ Rancangan awalnya 16 tabel. Sekarang juga ada 16: 15 dari rancangan itu, ditamba
 - Persetujuan
 - Email uji
 - Balasan pelanggan yang ditempel manual
+- Form invoice, PO, dan perkiraan kas
+- Tombol "Sudah dibayar" oleh pemilik
+- Tombol "Buka di WhatsApp" tanpa nomor
 - Log agen
 - Tombol reset
 
@@ -182,4 +199,6 @@ Rancangan awalnya 16 tabel. Sekarang juga ada 16: 15 dari rancangan itu, ditamba
 - Integrasi bank
 - Prediksi machine learning
 - Kirim WhatsApp otomatis
+- Pencatatan pembayaran sebagian
+- Pembatalan pembayaran yang sudah dicatat
 - Aplikasi mobile

@@ -25,12 +25,16 @@ KaZ (nama sementara) adalah aplikasi web berisi agen AI yang membantu pemilik gr
 
 ## Batas bantuan AI
 
-Batas AI untuk menulis kode fitur sudah ditanyakan ke panitia dan **belum dijawab**. Sampai pengguna memberi tahu jawabannya:
+Panitia **sudah menjawab**, disampaikan tim pada 30 Desember 2026:
 
-- AI hanya menjelaskan, meninjau, dan mencari bug.
-- Tim yang menulis kode fitur.
+- AI boleh membantu sebagai alat.
+- Hasil AI wajib ditinjau, dipahami, dan dideklarasikan di [docs/pemakaian-ai.md](docs/pemakaian-ai.md).
+- Logika inti dan rancangan sistem harus dikerjakan dan dikuasai tim.
 
-Pemakaian AI wajib dideklarasikan. Handbook menyebut brainstorming, dokumentasi, debugging, dan refactoring.
+Untuk AI, artinya:
+
+- Boleh mengerjakan fitur pendukung, test, tampilan, dan dokumentasi atas permintaan tim.
+- Jangan mengubah logika inti: `CashEngine`, `ApprovalService`, `ActionContent`, `AgentRepository`, dan isi `Services/Agent`. Jika perubahan di sana diperlukan, berhenti dan jelaskan ke tim.
 
 ## Aturan lomba yang mengikat
 
@@ -71,7 +75,7 @@ LLM yang memilih urutan tool. Jangan menulis urutannya secara tetap di kode.
 
 ## Struktur folder
 
-`backend` berisi mesin kas dan agen yang berjalan di latar belakang. `frontend` berisi satu halaman utama. Persetujuan dan eksekutor ada di `ApprovalService`, terpisah dari agen. Balasan pelanggan ada di `ReplyService`. Pencatatan pembayaran belum dibuat.
+`backend` berisi mesin kas dan agen yang berjalan di latar belakang. `frontend` berisi satu halaman utama. Persetujuan dan eksekutor ada di `ApprovalService`, terpisah dari agen. Balasan pelanggan ada di `ReplyService`. Form data ada di `DataEntryService`, dan tombol "Sudah dibayar" ada di `PaymentService`. Agen tidak punya jalan ke keduanya.
 
 ```text
 backend/KaZ.Api      API, agen, mesin kas, eksekutor

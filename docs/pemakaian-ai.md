@@ -29,6 +29,7 @@ Setiap bantuan AI dicatat di sini. Kolom peninjau diisi oleh anggota tim yang me
 | 30 Desember 2026 | Claude | Menulis pembersihan sesi demo, batas sesi per IP, batas jalan agen per sesi dan per hari, pemulihan run yang terputus, health check, migration `AgentUsage`, Dockerfile, GitHub Actions, dan `docs/deploy.md`, beserta test-nya | |
 | 30 Desember 2026 | Claude | Menjalankan skenario demo 3 kali dengan Gemini asli untuk commit c669540 (2 dari 3 selesai) dan mencatat log di docs/uji-agen.md | |
 | 30 Desember 2026 | Claude | Menulis balasan pelanggan, janji bayar, dan rencana lanjutan: `ReplyService`, `PromiseProposer`, migration `InboundMessages`, `CustomerReply.tsx`, beserta 10 test. Menjalankan skenario demo lengkap 1 kali dengan Gemini asli dan mencatat log di docs/uji-agen.md | |
+| 30 Desember 2026 | Claude | Menulis fitur pendukung di branch `fitur-data`: form invoice, PO, dan perkiraan kas, tombol "Sudah dibayar", dan tombol "Buka di WhatsApp", beserta 41 test. Memeriksa alurnya di browser dengan 4 kali jalan agen memakai Gemini asli. Memperbarui batas AI di `CLAUDE.md` sesuai jawaban panitia yang disampaikan tim | |
 
 ## File yang ditulis Claude
 
@@ -61,6 +62,7 @@ File ini menentukan perilaku agen, hitungan uang, dan kendali manusia. Tinjau ba
 ### Pendukung
 
 - **Backend:** `Program.cs`, `appsettings.json`, semua file lain di `Contracts`, `Controllers`, `Data` (termasuk `Migrations`), `Models`, `Repositories`, dan `Services`
+- **Data dari pemilik:** `Services/DataEntryService.cs`, `Services/PaymentService.cs`, `Repositories/DataEntryRepository.cs`, dan `Repositories/PaymentRepository.cs`. `PaymentService` mencatat kas nyata, jadi tetap wajib dipahami tim
 - **Test:** semua file di `backend/KaZ.Tests`, kecuali `UnitTest1.cs`
 - **Frontend:** semua file di `frontend/src`, `frontend/index.html`, dan `frontend/vite.config.ts`
 - **Lainnya:** `Dockerfile`, `.dockerignore`, `.github/workflows/ci.yml`, `CLAUDE.md`, dan dokumen di `docs`
