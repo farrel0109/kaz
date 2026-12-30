@@ -87,7 +87,6 @@ docs                 dokumen proyek
 | Test backend | `dotnet test backend/KaZ.slnx` |
 | Memasang alat migration | `dotnet tool restore` |
 | Menerapkan migration | `dotnet ef database update --project backend/KaZ.Api` |
-| Mengisi data demo | `dotnet run --project backend/KaZ.Api --launch-profile http -- seed-demo` |
 | Menjalankan backend | `dotnet run --project backend/KaZ.Api --launch-profile http` |
 | Memasang paket frontend | `npm install --prefix frontend` |
 | Build frontend | `npm run build --prefix frontend` |

@@ -1,27 +1,42 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using KaZ.Api.Models;
+using KaZ.Api.Services.Agent;
 
 namespace KaZ.Api.Contracts;
 
 public record PlanActionResponse(
     Guid Id, PlanActionType Type, Guid TargetId, string TargetName, DateOnly Date,
-    decimal CashImpact, CashCertainty Certainty, PlanActionStatus Status);
+    decimal CashImpact, CashCertainty Certainty, PlanActionStatus Status,
+    string Reason, bool IsOptional, int? StockDaysLeft, bool IsBestSeller);
 
+/// <summary>Keadaan kas satu proyeksi. Semua kalimatnya dibuat kode.</summary>
+public record CashSummaryResponse(
+    decimal AtTarget, CashStatus Status, string StatusText,
+    decimal LowestAfterTarget, DateOnly LowestAfterTargetDate, bool IsLowestAfterTargetBelowMinimum,
+    IReadOnlyList<string> Warnings);
+
+/// <param name="Cash">Untuk rencana Infeasible, isinya kas terbaik yang mungkin.</param>
 public record PlanResponse(
-    Guid Id, int Version, PlanStatus Status, decimal ProjectedCash, string Explanation,
+    Guid Id, int Version, PlanStatus Status, decimal ProjectedCash, string Explanation, CashSummaryResponse? Cash,
     IReadOnlyList<PlanActionResponse> Actions);
 
-/// <summary>CanRetry true berarti pemilik bisa langsung menjalankan agen lagi.</summary>
-public record AgentRunResultResponse(
-    Guid RunId, AgentRunStatus Status, string Message, bool CanRetry, PlanResponse? Plan);
+public record AgentRunStartedResponse(Guid RunId);
 
 public record AgentStepResponse(
-    int StepNo, string ToolName, JsonElement Input, JsonElement Output, int DurationMs, int TokenCount, string? Model);
+    int StepNo, string Summary, string ToolName, JsonElement Input, JsonElement Output, int DurationMs, int TokenCount, string? Model);
 
+/// <summary>Message diisi jika agen berhenti tanpa rencana. CanRetry true berarti agen bisa langsung dijalankan lagi.</summary>
 public record AgentRunResponse(
-    Guid Id, AgentRunTrigger Trigger, AgentRunStatus Status, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt,
+    Guid Id, AgentRunTrigger Trigger, AgentRunStatus Status, string? Message, bool CanRetry, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt,
     int TotalTokens, IReadOnlyList<AgentStepResponse> Steps);
+
+public record GoalResponse(string Description, DateOnly TargetDate, decimal MinimumCash);
+
+/// <summary>Isi halaman utama. Plans diurutkan dari versi terbaru. ActiveRunId diisi jika agen masih berjalan.</summary>
+public record DashboardResponse(
+    string BusinessName, GoalResponse Goal, DateOnly Today, decimal CurrentCash, CashSummaryResponse WithoutAction,
+    IReadOnlyList<PlanResponse> Plans, Guid? ActiveRunId);
 
 public record RejectActionRequest([Required, StringLength(500)] string Reason);
 

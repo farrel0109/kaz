@@ -5,8 +5,9 @@ using KaZ.Api.Models;
 
 namespace KaZ.Api.Services.Agent;
 
+/// <param name="Reasons">Alasan LLM untuk setiap aksi, dengan urutan yang sama seperti Actions.</param>
 public sealed record PlanDraft(
-    IReadOnlyList<ProposedAction> Actions, CashProjection Projection, string Explanation, bool Infeasible);
+    IReadOnlyList<ProposedAction> Actions, IReadOnlyList<string> Reasons, CashProjection Projection, string Explanation, bool Infeasible);
 
 public sealed record ToolOutcome(JsonObject Output, bool IsError = false, PlanDraft? Draft = null);
 
@@ -25,23 +26,26 @@ public sealed class AgentTools(AgentContext context)
         new("cari_po", "Mengambil PO yang belum dibayar, status kirim, sisa hari stok, apakah supplier menerima bayar sebagian, dan tanggal_sah.", Schema("{}")),
         new("baca_aturan_pemilik", "Mengambil larangan pemilik yang masih berlaku dan aksi yang sudah ditolak untuk target ini.", Schema("{}")),
         new("simulasi_rencana", "Menghitung kas jika beberapa aksi dijalankan. Tidak menyimpan apa pun.",
-            Schema($$"""{"aksi": {{ActionsSchema}} }""", "aksi")),
+            Schema($$"""{"aksi": {{ActionsSchema()}} }""", "aksi")),
         new(SubmitName,
             "Mengajukan rencana kepada pemilik. Backend menghitung ulang dan menolak rencana yang belum mencapai target. "
             + "Isi target_mustahil true dan aksi kosong hanya jika tidak ada kombinasi aksi yang mencapai target.",
             Schema($$"""
-                {"aksi": {{ActionsSchema}},
-                 "penjelasan": {"type": "string", "description": "Alasan singkat untuk pemilik dalam bahasa Indonesia. Jangan menulis angka atau tanggal; pakai penanda {{PlanExplanation.Placeholders}}. Sebut invoice dan PO dengan kodenya."},
+                {"aksi": {{ActionsSchema(ReasonSchema, ", \"alasan\"")}},
                  "target_mustahil": {"type": "boolean"} }
-                """, "aksi", "penjelasan", "target_mustahil"))
+                """, "aksi", "target_mustahil"))
     ];
 
-    private const string ActionsSchema = """
+    private const string ReasonSchema = """
+        , "alasan": {"type": "string", "description": "Satu kalimat bahasa Indonesia untuk pemilik: mengapa invoice atau PO ini yang dipilih, misalnya riwayat telat, sisa stok, atau barang terlaris. Jangan menulis angka, tanggal, atau penilaian kas cukup maupun kurang."}
+        """;
+
+    private static string ActionsSchema(string extraProperty = "", string extraRequired = "") => $$"""
         {"type": "array", "items": {"type": "object", "properties": {
           "jenis": {"type": "string", "enum": ["COLLECT_INVOICE", "POSTPONE_PO", "PARTIAL_PAY_PO"], "description": "Tagih invoice, tunda seluruh PO, atau bayar separuh PO sekarang dan sisanya nanti."},
           "id": {"type": "string", "description": "Kode invoice atau PO, misalnya INV_1 atau PO_1."},
-          "tanggal": {"type": "string", "description": "YYYY-MM-DD. Perkiraan invoice dibayar, tanggal bayar baru PO, atau tanggal pelunasan sisa PO."}},
-          "required": ["jenis", "id", "tanggal"]}}
+          "tanggal": {"type": "string", "description": "YYYY-MM-DD. Perkiraan invoice dibayar, tanggal bayar baru PO, atau tanggal pelunasan sisa PO."}{{extraProperty}} },
+          "required": ["jenis", "id", "tanggal"{{extraRequired}}]} }
         """;
 
     /// <summary>Tool yang tersisa saat jatah pemanggilan hampir habis, supaya agen selalu sempat menutup prosesnya.</summary>
@@ -183,34 +187,33 @@ public sealed class AgentTools(AgentContext context)
     private ToolOutcome Submit(JsonElement arguments)
     {
         if (!TryReadActions(arguments, out var actions, out var error)) return error;
-        var explanation = ReadString(arguments, "penjelasan");
-        if (PlanExplanation.Validate(explanation) is { } invalid) return Error(invalid, "Tulis ulang penjelasan, lalu ajukan lagi.");
-
         var infeasible = arguments.TryGetProperty("target_mustahil", out var flag) && flag.ValueKind == JsonValueKind.True;
         if (infeasible)
         {
             var best = PlanPolicy.BestCase(context);
             return best.TargetMet
                 ? Error("Target masih bisa dicapai dengan kombinasi aksi lain.", "Jangan mengaku mustahil. Coba aksi atau tanggal lain yang belum dicoba.")
-                : Accept([], best, explanation, infeasible: true);
+                : Accept([], [], best, infeasible: true);
         }
+
+        List<string> reasons = [.. arguments.GetProperty("aksi").EnumerateArray().Select(a => ReadString(a, "alasan"))];
+        if (reasons.Select(PlanExplanation.ValidateReason).FirstOrDefault(e => e is not null) is { } invalid)
+            return Error(invalid, "Tulis ulang alasan itu, lalu ajukan lagi dengan aksi yang sama.");
 
         var result = PlanPolicy.Evaluate(context, actions);
         if (result.Projection is not { } projection) return Error(result.Error!, "Perbaiki atau ganti aksi itu, lalu ajukan lagi.");
         if (UselessActions(actions) is { Length: > 0 } useless)
             return Error($"Aksi ini berpengaruh Rp0 terhadap kas target: {useless}.", RemoveUseless);
         return projection.TargetMet
-            ? Accept(actions, projection, explanation, infeasible: false)
+            ? Accept(actions, reasons, projection, infeasible: false)
             : Error($"Rencana belum lolos: kas target {projection.AtTarget.Cash}, batas minimum {projection.MinimumCash}.",
                 "Cari kombinasi lain. Jika semua kombinasi sudah dicoba, ajukan dengan target_mustahil true.");
     }
 
     private ToolOutcome Accept(
-        IReadOnlyList<ProposedAction> actions, CashProjection projection, string explanation, bool infeasible)
-    {
-        var text = _codes.Unmask(PlanExplanation.Build(explanation, context.Cash.Goal, projection, infeasible));
-        return new ToolOutcome(Describe(projection), Draft: new PlanDraft(actions, projection, text, infeasible));
-    }
+        IReadOnlyList<ProposedAction> actions, IReadOnlyList<string> reasons, CashProjection projection, bool infeasible) =>
+        new(Describe(projection), Draft: new PlanDraft(
+            actions, [.. reasons.Select(r => _codes.Unmask(r.Trim()))], projection, PlanExplanation.Build(projection, infeasible), infeasible));
 
     private bool TryReadActions(JsonElement arguments, out List<ProposedAction> actions, out ToolOutcome error)
     {

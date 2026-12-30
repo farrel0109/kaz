@@ -51,6 +51,10 @@ public static class PlanPolicy
         return (after.AtTarget.Cash - before.AtTarget.Cash, isPromised ? CashCertainty.Promised : CashCertainty.Uncertain);
     }
 
+    /// <summary>True jika target tetap tercapai tanpa aksi ini, selama semua aksi lain tetap berjalan.</summary>
+    public static bool IsOptional(AgentContext context, IReadOnlyList<ProposedAction> actions, ProposedAction action) =>
+        CashEngine.Simulate(context.Cash, [.. actions.Where(a => a != action)]).Projection is { TargetMet: true };
+
     /// <summary>Rentang tanggal yang diterima untuk satu invoice atau PO, atau null jika tidak ada aksi yang diizinkan.</summary>
     public static (DateOnly From, DateOnly To)? ValidDates(AgentContext context, Guid targetId)
     {

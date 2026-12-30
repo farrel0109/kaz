@@ -55,10 +55,10 @@ public class GeminiLiveTests(ITestOutputHelper output)
         clock.Restart();
         var proposal = (await service.RejectAsync(tokoY.Id, "Toko Y pelanggan lama, jangan ditagih dulu sampai akhir bulan", default)).Value!;
         output.WriteLine($"Usulan aturan: {proposal.RuleType} sampai {proposal.ValidUntil:yyyy-MM-dd}, dari LLM: {proposal.FromLlm}, {clock.ElapsedMilliseconds} ms");
-        var second = (await service.ConfirmRuleAsync(tokoY.Id, new ConfirmRuleRequest
+        var second = (await service.ConfirmAndRunAsync(tokoY.Id, new ConfirmRuleRequest
         {
             RuleType = proposal.RuleType, ValidUntil = proposal.ValidUntil, Reason = proposal.Reason
-        }, default)).Value!;
+        })).Value!;
         var duration = clock.Elapsed;
         var steps = (await service.GetRunAsync(second.RunId, default))!.Steps;
         var isTokoYUsed = steps.Any(s => s.Input.GetRawText().Contains($"\"{tokoYCode}\""));
@@ -102,7 +102,7 @@ public class GeminiLiveTests(ITestOutputHelper output)
         LoggerFactory.Create(b => b.AddConsole()).CreateLogger<GeminiClient>());
 
     private async Task<bool> ReportAsync(
-        string scenario, AgentService service, AgentRunResultResponse result, TimeSpan duration, bool isCorrect)
+        string scenario, AgentService service, FinishedRun result, TimeSpan duration, bool isCorrect)
     {
         var isOk = isCorrect && duration < TimeSpan.FromSeconds(60);
         _isDailyQuotaUsedUp |= result.Message.Contains("Kuota harian");
@@ -113,7 +113,7 @@ public class GeminiLiveTests(ITestOutputHelper output)
             output.WriteLine($"{step.StepNo}. [{step.DurationMs} ms, {step.TokenCount} token, {step.Model}] {step.ToolName} {step.Input} => {step.Output}");
         output.WriteLine(result.Message);
         foreach (var action in result.Plan?.Actions ?? [])
-            output.WriteLine($"- {action.Type} {action.TargetName} {action.Date:yyyy-MM-dd} {action.CashImpact}");
+            output.WriteLine($"- {action.Type} {action.TargetName} {action.Date:yyyy-MM-dd} {action.CashImpact} {(action.IsOptional ? "opsional " : "")}{action.Reason}");
         return isOk;
     }
 

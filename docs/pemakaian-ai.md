@@ -21,3 +21,4 @@ Setiap bantuan AI dicatat di sini. Kolom peninjau diisi oleh anggota tim yang me
 | 30 Desember 2026 | Claude | Menambah saran dan batas akhir pada simulasi, memilih model cadangan, lalu menjalankan 9 percobaan Gemini asli. Enam dari sembilan berhasil, kasus Toko Y gagal. Sesudahnya tinjauan kode menemukan dan memperbaiki penyebabnya, belum diuji ulang | |
 | 30 Desember 2026 | Claude | Menampilkan pengaruh setiap aksi di simulasi dan menolak rencana yang memuat aksi berpengaruh Rp0, beserta test-nya | |
 | 30 Desember 2026 | Claude | Menjalankan 9 percobaan Gemini asli untuk commit ceb9152 (9 dari 9 berhasil), mencatat log di docs/uji-agen.md, dan meninjau kode | |
+| 30 Desember 2026 | Claude | Memindahkan kalimat status kas ke kode, menandai aksi opsional, menjalankan agen di latar belakang, sesi demo per pengunjung, dan endpoint halaman utama, beserta test-nya | |

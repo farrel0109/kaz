@@ -62,8 +62,26 @@ internal static class TestDatabase
     }
 
     public static AgentService Service(AppDbContext db, ILlmClient llm) => new(
-        new AgentRepository(db, new CashDataRepository(db)), new AgentRunner(llm), new RuleProposer(llm));
+        new AgentRepository(db, new CashDataRepository(db)), new AgentRunner(llm), new RuleProposer(llm), new AgentJobQueue());
+
+    /// <summary>Menjalankan run sampai selesai di test, tanpa antrean latar belakang.</summary>
+    public static async Task<ServiceResult<FinishedRun>> RunAsync(this AgentService service, AgentRunTrigger trigger, CancellationToken token) =>
+        await FinishAsync(service, await service.StartAsync(trigger, token));
+
+    public static async Task<ServiceResult<FinishedRun>> ConfirmAndRunAsync(this AgentService service, Guid actionId, ConfirmRuleRequest request) =>
+        await FinishAsync(service, await service.ConfirmRuleAsync(actionId, request, default));
+
+    private static async Task<ServiceResult<FinishedRun>> FinishAsync(AgentService service, ServiceResult<AgentRunStartedResponse> started)
+    {
+        if (started.Value is not { RunId: var runId }) return new(null, started.Error, started.StatusCode);
+        await service.ExecuteAsync(runId, default);
+        var run = (await service.GetRunAsync(runId, default))!;
+        var plan = run.Status is AgentRunStatus.Completed or AgentRunStatus.Infeasible ? (await service.GetPlansAsync(default))[0] : null;
+        return new(new FinishedRun(runId, run.Status, run.Message ?? plan?.Explanation ?? "", run.CanRetry, plan));
+    }
 }
+
+internal sealed record FinishedRun(Guid RunId, AgentRunStatus Status, string Message, bool CanRetry, PlanResponse? Plan);
 
 public class AgentDatabaseTests
 {
@@ -97,16 +115,20 @@ public class AgentDatabaseTests
         var second = await WithServiceAsync(business, new FakeLlm(
                 [.. PlanWithBothShops, Call("cari_po"),
                  Submit("Tagih satu dan tunda PO.", ("COLLECT_INVOICE", 7, "2027-01-23"), ("POSTPONE_PO", 6, "2027-02-01"))]),
-            s => s.ConfirmRuleAsync(tokoY.Id, new ConfirmRuleRequest
+            s => s.ConfirmAndRunAsync(tokoY.Id, new ConfirmRuleRequest
             {
                 RuleType = proposal.Value!.RuleType, ValidUntil = proposal.Value.ValidUntil, Reason = proposal.Value.Reason
-            }, default));
+            }));
 
         var plan = second.Value!.Plan!;
         Assert.Equal(AgentRunStatus.Completed, second.Value.Status);
         Assert.Equal((2, PlanStatus.Proposed, 1_000_000m), (plan.Version, plan.Status, plan.ProjectedCash));
         Assert.Equal(["Supplier B", "Toko X"], plan.Actions.Select(a => a.TargetName).Order());
         Assert.Contains("-Rp5.000.000", plan.Explanation);
+        Assert.Equal((CashStatus.Enough, -5_000_000m, true),
+            (plan.Cash!.Status, plan.Cash.LowestAfterTarget, plan.Cash.IsLowestAfterTargetBelowMinimum));
+        Assert.All(plan.Actions, a => Assert.Equal(("Tagih satu dan tunda PO.", false), (a.Reason, a.IsOptional)));
+        Assert.Equal([null, 45], plan.Actions.Select(a => a.StockDaysLeft).Order());
 
         var plans = await WithServiceAsync(business, new FakeLlm(), s => s.GetPlansAsync(default));
         Assert.Equal([PlanStatus.Proposed, PlanStatus.Superseded], plans.Select(p => p.Status));
@@ -143,8 +165,8 @@ public class AgentDatabaseTests
         var first = await WithServiceAsync(business, new FakeLlm(PlanWithBothShops), s => s.RunAsync(AgentRunTrigger.Manual, default));
         var tokoY = first.Value!.Plan!.Actions.Single(a => a.TargetName == "Toko Y");
         await WithServiceAsync(business, new FakeLlm(Fail("429")), s => s.RejectAsync(tokoY.Id, "jangan", default));
-        await WithServiceAsync(business, new FakeLlm(Text("selesai")), s => s.ConfirmRuleAsync(tokoY.Id,
-            new ConfirmRuleRequest { RuleType = OwnerRuleType.NoCollect, ValidUntil = DateOnly.Parse(validUntil), Reason = "jangan" }, default));
+        await WithServiceAsync(business, new FakeLlm(Text("selesai")), s => s.ConfirmAndRunAsync(tokoY.Id,
+            new ConfirmRuleRequest { RuleType = OwnerRuleType.NoCollect, ValidUntil = DateOnly.Parse(validUntil), Reason = "jangan" }));
 
         await using var db = TestDatabase.Create(business);
         (await db.CashGoals.SingleAsync()).Status = CashGoalStatus.Achieved;

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using KaZ.Api.Models;
+using KaZ.Api.Services;
 using KaZ.Api.Services.Agent;
 using static KaZ.Tests.FakeLlm;
 
@@ -20,7 +21,7 @@ public class AgentRunnerTests
     [Fact]
     public async Task Rencana_yang_lolos_diterima_dan_setiap_langkah_dicatat()
     {
-        var llm = new FakeLlm(Call("cari_piutang"), Submit("Kas menjadi {kas_target}.",
+        var llm = new FakeLlm(Call("cari_piutang"), Submit("Paling mudah ditagih.",
             ("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23")));
 
         var outcome = await RunAsync(llm, AgentTestData.Context());
@@ -35,13 +36,13 @@ public class AgentRunnerTests
     [Fact]
     public async Task Angka_dan_peringatan_kas_negatif_setelah_target_diisi_kode()
     {
-        var llm = new FakeLlm(Call("cari_piutang"), Call("cari_po"), Submit("Kas pada {tanggal_target} menjadi {kas_target}.",
+        var llm = new FakeLlm(Call("cari_piutang"), Call("cari_po"), Submit("Tidak mengganggu stok.",
             ("COLLECT_INVOICE", 7, "2027-01-23"), ("POSTPONE_PO", 6, "2027-02-01")));
 
         var outcome = await RunAsync(llm, AgentTestData.Context());
 
-        Assert.StartsWith("Kas pada 25 Jan 2027 menjadi Rp1.000.000.", outcome.Message);
-        Assert.Contains("kas turun sampai -Rp5.000.000 pada 1 Feb 2027", outcome.Message);
+        Assert.StartsWith("Kas pada 25 Jan 2027 cukup, sisanya Rp1.000.000.", outcome.Message);
+        Assert.Contains("Kas turun sampai -Rp5.000.000 pada 1 Feb 2027", outcome.Message);
     }
 
     [Fact]
@@ -61,7 +62,7 @@ public class AgentRunnerTests
             foreach (var name in new[] { "Toko X", "Toko Y", "Supplier A", "Supplier B" })
                 Assert.DoesNotContain(name, sent, StringComparison.OrdinalIgnoreCase);
         });
-        Assert.Contains("Tagih Toko", outcome.Message);
+        Assert.All(outcome.Draft!.Reasons, reason => Assert.StartsWith("Tagih Toko", reason));
     }
 
     [Fact]
@@ -104,8 +105,7 @@ public class AgentRunnerTests
     {
         var llm = new FakeLlm(Call("ajukan_rencana", new
         {
-            aksi = new[] { new { jenis = "COLLECT_INVOICE", id, tanggal = "2027-01-23" } },
-            penjelasan = "Tagih.",
+            aksi = new[] { new { jenis = "COLLECT_INVOICE", id, tanggal = "2027-01-23", alasan = "Tagih." } },
             target_mustahil = false
         }), Text("selesai"));
 
@@ -146,7 +146,7 @@ public class AgentRunnerTests
     {
         var context = AgentTestData.Context();
         context.Cash.Entries.Single(e => e.Category == "Gaji").Amount = 40_000_000m;
-        var llm = new FakeLlm(Call("ajukan_rencana", new { aksi = Array.Empty<object>(), penjelasan = "Semua cara sudah dicoba.", target_mustahil = true }));
+        var llm = new FakeLlm(Call("ajukan_rencana", new { aksi = Array.Empty<object>(), target_mustahil = true }));
 
         var outcome = await RunAsync(llm, context);
 
@@ -159,7 +159,7 @@ public class AgentRunnerTests
     public async Task Klaim_mustahil_ditolak_jika_target_masih_bisa_dicapai()
     {
         var llm = new FakeLlm(
-            Call("ajukan_rencana", new { aksi = Array.Empty<object>(), penjelasan = "Menyerah.", target_mustahil = true }), Text("selesai"));
+            Call("ajukan_rencana", new { aksi = Array.Empty<object>(), target_mustahil = true }), Text("selesai"));
 
         var outcome = await RunAsync(llm, AgentTestData.Context());
 
@@ -168,15 +168,90 @@ public class AgentRunnerTests
     }
 
     [Theory]
-    [InlineData("Kas menjadi 5 juta.")]
-    [InlineData("Kas menjadi lima juta.")]
-    [InlineData("Kas menjadi {kas_palsu}.")]
+    [InlineData("Tagihannya 5 juta.")]
+    [InlineData("Tagihannya lima juta.")]
+    [InlineData("Supaya kas tetap cukup.")]
+    [InlineData("Menjaga kas pada tanggal target di atas batas minimum.")]
+    [InlineData("Dengan ini saldo tidak kurang.")]
     [InlineData("")]
-    public void Penjelasan_dengan_angka_buatan_llm_ditolak(string text) => Assert.NotNull(PlanExplanation.Validate(text));
+    public void Alasan_llm_tidak_boleh_memuat_angka_atau_menilai_kas(string reason) =>
+        Assert.NotNull(PlanExplanation.ValidateReason(reason));
+
+    [Theory]
+    [InlineData("INV_1 paling cepat dibayar dibanding pelanggan lain.")]
+    [InlineData("Stok barang PO_2 masih cukup lama, jadi bisa ditunda untuk menambah kas.")]
+    public void Alasan_tentang_invoice_dan_stok_diterima(string reason) => Assert.Null(PlanExplanation.ValidateReason(reason));
+
+    [Theory]
+    [InlineData(18, 0, CashStatus.Short, "Kas pada 25 Jan 2027 kurang Rp12.000.000.")]
+    [InlineData(18, 3, CashStatus.Short, "Kas pada 25 Jan 2027 kurang Rp15.000.000 dari batas minimum Rp3.000.000.")]
+    [InlineData(6, 0, CashStatus.Enough, "Kas pada 25 Jan 2027 cukup, sisanya Rp0.")]
+    [InlineData(4, 2, CashStatus.Enough, "Kas pada 25 Jan 2027 cukup, tepat di batas minimum Rp2.000.000.")]
+    [InlineData(5, 0, CashStatus.Enough, "Kas pada 25 Jan 2027 cukup, sisanya Rp1.000.000.")]
+    [InlineData(1, 2, CashStatus.Enough, "Kas pada 25 Jan 2027 cukup, Rp3.000.000 di atas batas minimum Rp2.000.000.")]
+    [InlineData(5, 3, CashStatus.BelowMinimum, "Kas pada 25 Jan 2027 di bawah batas minimum Rp3.000.000, selisihnya Rp2.000.000.")]
+    public void Kalimat_status_kas_mengikuti_hasil_simulasi(int salaryMillion, int minimumMillion, CashStatus status, string text)
+    {
+        var context = AgentTestData.Context();
+        context.Cash.Entries.Single(e => e.Category == "Gaji").Amount = salaryMillion * 1_000_000m;
+        context.Cash.Goal.MinimumCash = minimumMillion * 1_000_000m;
+
+        var projection = PlanPolicy.Evaluate(context, []).Projection!;
+
+        Assert.Equal((status, text), (PlanExplanation.StatusOf(projection), PlanExplanation.StatusText(projection)));
+    }
 
     [Fact]
-    public void Penjelasan_dengan_kode_dan_penanda_diterima() =>
-        Assert.Null(PlanExplanation.Validate("Tagih INV_1 dan tunda PO_2, sehingga kas menjadi {kas_target}."));
+    public void Aksi_opsional_jika_target_tercapai_tanpanya()
+    {
+        var context = AgentTestData.Context();
+        ProposedAction Action(PlanActionType type, decimal amount, int day) => new()
+        {
+            Type = type, Date = new DateOnly(2027, 1, day),
+            TargetId = context.Cash.Invoices.FirstOrDefault(i => i.Amount == amount)?.Id
+                ?? context.Cash.PurchaseOrders.Single(p => p.Amount == amount).Id
+        };
+        List<ProposedAction> actions =
+        [
+            Action(PlanActionType.CollectInvoice, 7_000_000m, 13), Action(PlanActionType.CollectInvoice, 5_000_000m, 13),
+            Action(PlanActionType.PostponePo, 6_000_000m, 26)
+        ];
+
+        // 7 + 5 + 6 - 12 = 6. Tanpa 7 kas -1, tanpa 5 kas 1, tanpa 6 kas 0.
+        Assert.Equal([false, true, true], actions.Select(a => PlanPolicy.IsOptional(context, actions, a)));
+        Assert.All(actions.Take(2), a => Assert.False(PlanPolicy.IsOptional(context, actions[..2], a)));
+    }
+
+    [Fact]
+    public async Task Langkah_ditulis_untuk_pemilik_tanpa_nama_tool_dan_kode()
+    {
+        var context = AgentTestData.Context();
+        var llm = new FakeLlm(Call("proyeksi_kas"), Call("cari_piutang"), Call("cari_po"), Call("baca_aturan_pemilik"),
+            Simulate(("COLLECT_INVOICE", 7, "2027-01-23"), ("POSTPONE_PO", 6, "2027-02-01")),
+            Submit("Tidak mengganggu stok.", ("COLLECT_INVOICE", 7, "2027-01-23"), ("POSTPONE_PO", 6, "2027-02-01")));
+        await RunAsync(llm, context);
+
+        var texts = _steps.Select(s => StepSummary.Of(s.ToolName, JsonSerializer.Deserialize<JsonElement>(s.Input),
+            JsonSerializer.Deserialize<JsonElement>(s.Output), new CodeNames(context))).ToList();
+
+        Assert.Equal(
+        [
+            "Menghitung kas harian tanpa tindakan. Kas pada tanggal target -Rp12.000.000.",
+            "Memeriksa piutang. 2 tagihan belum dibayar.",
+            "Memeriksa PO ke supplier. 2 PO belum dibayar.",
+            "Membaca aturan Anda. Tidak ada larangan berlaku, 0 aksi pernah ditolak.",
+            "Mencoba menagih Toko X dan menunda PO Supplier B. Kas pada tanggal target menjadi Rp1.000.000, target tercapai.",
+            "Rencana lolos pemeriksaan dan diajukan kepada Anda."
+        ], texts);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("""{"aksi":[null,{"id":5}]}""")]
+    public void Langkah_dengan_masukan_rusak_tetap_bisa_ditampilkan(string input) => Assert.Equal(
+        "Mencoba satu kombinasi. Cara ini tidak bisa dipakai, jadi agen mencari cara lain.",
+        StepSummary.Of("simulasi_rencana", JsonSerializer.Deserialize<JsonElement>(input),
+            JsonSerializer.Deserialize<JsonElement>("""{"status":"error"}"""), null));
 
     [Fact]
     public async Task Jawaban_teks_diingatkan_sekali_lalu_gagal()

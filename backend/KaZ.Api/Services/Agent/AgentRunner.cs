@@ -14,6 +14,7 @@ public sealed record AgentOutcome(AgentRunStatus Status, PlanDraft? Draft, strin
 public sealed class AgentRunner(ILlmClient llm)
 {
     public const int MaxToolCalls = 10;
+    public const string LlmErrorStep = "llm_error";
 
     /// <summary>Pemanggilan terakhir yang hanya boleh dipakai untuk ajukan_rencana.</summary>
     public const int ReservedForSubmit = 2;
@@ -27,7 +28,7 @@ public sealed class AgentRunner(ILlmClient llm)
         Pilih sendiri tool dan urutannya. Kamu punya paling banyak 10 pemanggilan tool, jadi hemat. Dua pemanggilan terakhir hanya untuk ajukan_rencana.
         Jika butuh beberapa tool baca, panggil semuanya sekaligus dalam satu giliran.
         Semua angka berasal dari tool. Jangan menghitung atau menebak angka kas sendiri.
-        Pilih aksi sesedikit mungkin yang memenuhi target dan kas minimum. Jika menambah aksi, jelaskan alasannya di penjelasan.
+        Pilih aksi sesedikit mungkin yang memenuhi target dan kas minimum. Tulis alasan memilih setiap aksi. Kalimat tentang cukup atau kurangnya kas dibuat sistem, bukan kamu.
         Patuhi aturan pemilik, pakai tanggal di dalam tanggal_sah, dan perkirakan tanggal bayar invoice secara wajar dari riwayat telat.
         Utamakan melindungi PO barang terlaris yang stoknya hampir habis. Hindari rencana yang membuat kas negatif setelah target jika ada pilihan lain.
         Jika simulasi menyarankan ajukan dan tidak ada pilihan yang jelas lebih baik, langsung ajukan.
@@ -108,7 +109,7 @@ public sealed class AgentRunner(ILlmClient llm)
 
             async Task<AgentOutcome> FailAsync(LlmException error)
             {
-                await onStep(new StepRecord("llm_error", "{}",
+                await onStep(new StepRecord(LlmErrorStep, "{}",
                     ToJson(new JsonObject { ["masalah"] = error.Message }), Elapsed(clock), 0, error.Model));
                 return new AgentOutcome(AgentRunStatus.Failed, null,
                     $"Rencana belum dibuat. {error.Message} Langkah yang selesai sudah tersimpan: {toolCalls}."

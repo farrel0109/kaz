@@ -61,6 +61,24 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
         }
     }
 
+    /// <summary>Hanya dipanggil saat aplikasi mulai: run yang masih Running milik proses sebelumnya, di semua usaha.</summary>
+    public Task FailInterruptedRunsAsync(CancellationToken cancellationToken) =>
+        db.AgentRuns.IgnoreQueryFilters().Where(r => r.Status == AgentRunStatus.Running)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.Status, AgentRunStatus.Failed)
+                .SetProperty(r => r.FinishedAt, DateTimeOffset.UtcNow), cancellationToken);
+
+    public Task<AgentRun?> GetRunningRunAsync(Guid runId, CancellationToken cancellationToken) =>
+        db.AgentRuns.FirstOrDefaultAsync(r => r.Id == runId && r.Status == AgentRunStatus.Running, cancellationToken);
+
+    /// <summary>Run yang sedang menyusun rencana. Usulan aturan dijawab langsung, jadi tidak termasuk.</summary>
+    public Task<Guid?> FindActiveRunIdAsync(CancellationToken cancellationToken) =>
+        db.AgentRuns.Where(r => r.Status == AgentRunStatus.Running && r.Trigger != AgentRunTrigger.RuleProposal)
+            .Select(r => (Guid?)r.Id).FirstOrDefaultAsync(cancellationToken);
+
+    public Task<string> GetBusinessNameAsync(CancellationToken cancellationToken) =>
+        db.Businesses.Select(b => b.Name).SingleAsync(cancellationToken);
+
     public async Task AddStepAsync(AgentRun run, int stepNo, StepRecord step, CancellationToken cancellationToken)
     {
         db.AgentSteps.Add(new AgentStep

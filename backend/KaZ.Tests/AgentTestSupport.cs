@@ -37,12 +37,13 @@ internal sealed class FakeLlm(params Func<IReadOnlyList<LlmMessage>, LlmResponse
     public static Func<IReadOnlyList<LlmMessage>, LlmResponse> Simulate(params (string Type, int Million, string Date)[] actions) =>
         history => ToolCall("simulasi_rencana", new { aksi = Actions(history, actions) });
 
-    public static Func<IReadOnlyList<LlmMessage>, LlmResponse> Submit(string explanation, params (string Type, int Million, string Date)[] actions) =>
-        history => ToolCall("ajukan_rencana", new { aksi = Actions(history, actions), penjelasan = explanation, target_mustahil = false });
+    public static Func<IReadOnlyList<LlmMessage>, LlmResponse> Submit(string reason, params (string Type, int Million, string Date)[] actions) =>
+        history => ToolCall("ajukan_rencana", new { aksi = Actions(history, actions, reason), target_mustahil = false });
 
     /// <summary>Mencari kode invoice atau PO dari hasil tool berdasarkan nominalnya, seperti yang dilakukan LLM.</summary>
-    private static object[] Actions(IReadOnlyList<LlmMessage> history, (string Type, int Million, string Date)[] actions) =>
-        [.. actions.Select(a => new { jenis = a.Type, id = CodeFor(history, a.Million), tanggal = a.Date })];
+    private static object[] Actions(
+        IReadOnlyList<LlmMessage> history, (string Type, int Million, string Date)[] actions, string reason = "") =>
+        [.. actions.Select(a => new { jenis = a.Type, id = CodeFor(history, a.Million), tanggal = a.Date, alasan = reason })];
 
     private static string CodeFor(IReadOnlyList<LlmMessage> history, int million) =>
         history.OfType<ToolResultMessage>()

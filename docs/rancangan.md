@@ -68,6 +68,16 @@ Jika ada aksi yang ditolak, rencana dihitung ulang. LLM memilih urutan tool, dan
 
 Folder: `backend/KaZ.Api`, `backend/KaZ.Tests`, `frontend`, `docs`.
 
+## Proses latar belakang
+
+1. `POST /api/agent-runs` mencatat run dan langsung menjawab dengan run id.
+2. `AgentWorker` menjalankan agen di luar permintaan HTTP. Usahanya diambil dari `agent_runs`, bukan dari token.
+3. `GET /api/agent-runs/{id}` memberi langkah terbaru, dan `GET /api/dashboard` memberi isi halaman utama.
+
+Antreannya di memori. Run yang terputus saat aplikasi mati ditandai gagal ketika aplikasi hidup lagi, jadi aplikasi hanya boleh berjalan satu proses.
+
+Setiap `POST /api/demo-session` membuat usaha demo baru yang berlaku 12 jam. Pembersihan sesi yang sudah lewat belum dibuat.
+
 ## Tool agen
 
 | Tool | Fungsi | Mengubah data |
@@ -93,6 +103,8 @@ Batasnya: hanya nama yang ada di database yang dikenali. Singkatan, salah ketik,
 - Aksi yang ditolak otomatis dilarang untuk target kas yang sama, walaupun aturannya tidak dikonfirmasi.
 - PO hanya boleh ditunda atau dilunasi setelah tanggal target, karena tanggal yang lebih awal tidak menambah kas target.
 - Rencana yang memuat aksi berpengaruh Rp0 terhadap kas target ditolak backend.
+- Kalimat tentang cukup atau kurangnya kas dibuat kode. LLM hanya menulis alasan memilih setiap aksi, dan alasan yang memuat angka atau menilai kas ditolak.
+- Aksi diberi label opsional jika target tetap tercapai tanpanya, selama aksi lain tetap berjalan.
 - Aturan yang dikonfirmasi pemilik juga berlaku untuk target berikutnya, sampai masa berlakunya habis.
 
 ## Skema database

@@ -12,45 +12,77 @@ public sealed record ServiceResult<T>(T? Value, string? Error = null, int Status
     public static ServiceResult<T> Invalid(string error) => new(null, error, StatusCodes.Status400BadRequest);
 }
 
-public class AgentService(AgentRepository repository, AgentRunner runner, RuleProposer proposer)
+public class AgentService(AgentRepository repository, AgentRunner runner, RuleProposer proposer, AgentJobQueue queue)
 {
+    /// <summary>Langkah terakhir run yang berhenti tanpa rencana. Isinya pesan untuk pemilik.</summary>
+    public const string StoppedStep = "berhenti";
+
     private const string NoContext = "Belum ada target kas yang aktif atau catatan kas nyata.";
     private const string Busy = "Agen masih berjalan untuk target ini. Tunggu sampai selesai.";
+    private const string Crashed = "Agen berhenti karena kesalahan di server. Silakan coba lagi.";
 
-    private sealed record ActionPayload(DateOnly Date);
+    /// <param name="Reason">Kosong untuk rencana yang dibuat sebelum alasan per aksi disimpan.</param>
+    private sealed record ActionPayload(DateOnly Date, string? Reason = null);
 
-    public async Task<ServiceResult<AgentRunResultResponse>> RunAsync(
+    private sealed record StoppedOutput(string Message, bool CanRetry);
+
+    /// <summary>Mencatat run baru dan langsung kembali. Agennya dijalankan oleh AgentWorker.</summary>
+    public async Task<ServiceResult<AgentRunStartedResponse>> StartAsync(
         AgentRunTrigger trigger, CancellationToken cancellationToken)
     {
         if (await repository.GetContextAsync(cancellationToken) is not { } context)
-            return ServiceResult<AgentRunResultResponse>.Conflict(NoContext);
+            return ServiceResult<AgentRunStartedResponse>.Conflict(NoContext);
+        if (await repository.TryStartRunAsync(context.Cash.Goal, trigger, cancellationToken) is not { } run)
+            return ServiceResult<AgentRunStartedResponse>.Conflict(Busy);
 
-        var goal = context.Cash.Goal;
-        if (await repository.TryStartRunAsync(goal, trigger, cancellationToken) is not { } run)
-            return ServiceResult<AgentRunResultResponse>.Conflict(Busy);
+        queue.Add(new AgentJob(run.BusinessId, run.Id));
+        return new(new AgentRunStartedResponse(run.Id));
+    }
 
+    public async Task ExecuteAsync(Guid runId, CancellationToken cancellationToken)
+    {
+        var run = await repository.GetRunningRunAsync(runId, cancellationToken)
+            ?? throw new InvalidOperationException("Run tidak ditemukan di usaha ini atau sudah selesai.");
+        var stepNo = 0;
         try
         {
-            var stepNo = 0;
-            var outcome = await runner.RunAsync(
-                context, trigger, step => repository.AddStepAsync(run, ++stepNo, step, cancellationToken), cancellationToken);
+            if (await repository.GetContextAsync(cancellationToken) is not { } context)
+            {
+                await StopAsync(new AgentOutcome(AgentRunStatus.Failed, null, NoContext));
+                return;
+            }
 
-            if (outcome.Draft is not { } draft) return await FinishAsync(run, outcome);
+            var outcome = await runner.RunAsync(
+                context, run.Trigger, step => repository.AddStepAsync(run, ++stepNo, step, cancellationToken), cancellationToken);
+            if (outcome.Draft is not { } draft)
+            {
+                await StopAsync(outcome);
+                return;
+            }
 
             // Data bisa berubah selama agen berjalan, jadi hasilnya dihitung ulang dari database sebelum disimpan.
             var current = await repository.GetContextAsync(cancellationToken);
             if (current is null || !IsStillValid(current, draft))
-                return await FinishAsync(run, new AgentOutcome(
+            {
+                await StopAsync(new AgentOutcome(
                     AgentRunStatus.Failed, null, "Data berubah saat agen berjalan. Jalankan agen lagi.", CanRetry: true));
+                return;
+            }
 
             var (plan, actions) = CreatePlan(current, draft);
             await repository.SavePlanAsync(run, plan, actions, outcome.Status, cancellationToken);
-            return new(new AgentRunResultResponse(run.Id, outcome.Status, outcome.Message, outcome.CanRetry, ToResponse(plan, actions, current)));
         }
         catch
         {
             await repository.MarkRunFailedAsync(run);
             throw;
+        }
+
+        async Task StopAsync(AgentOutcome outcome)
+        {
+            await repository.AddStepAsync(run, ++stepNo, new StepRecord(
+                StoppedStep, "{}", JsonSerializer.Serialize(new StoppedOutput(outcome.Message, outcome.CanRetry)), 0, 0, null), cancellationToken);
+            await repository.FinishRunAsync(run, outcome.Status);
         }
     }
 
@@ -88,20 +120,20 @@ public class AgentService(AgentRepository repository, AgentRunner runner, RulePr
         }
     }
 
-    public async Task<ServiceResult<AgentRunResultResponse>> ConfirmRuleAsync(
+    public async Task<ServiceResult<AgentRunStartedResponse>> ConfirmRuleAsync(
         Guid actionId, ConfirmRuleRequest request, CancellationToken cancellationToken)
     {
         if (await repository.FindActionAsync(actionId, cancellationToken) is not { } found)
-            return ServiceResult<AgentRunResultResponse>.NotFound("Aksi tidak ditemukan.");
+            return ServiceResult<AgentRunStartedResponse>.NotFound("Aksi tidak ditemukan.");
         var (action, plan) = found;
         if (action.Status != PlanActionStatus.Rejected || plan.Status != PlanStatus.Rejected)
-            return ServiceResult<AgentRunResultResponse>.Conflict("Aturan hanya bisa dikonfirmasi untuk aksi yang baru ditolak.");
+            return ServiceResult<AgentRunStartedResponse>.Conflict("Aturan hanya bisa dikonfirmasi untuk aksi yang baru ditolak.");
         if (await repository.GetContextAsync(cancellationToken) is not { } context)
-            return ServiceResult<AgentRunResultResponse>.Conflict(NoContext);
+            return ServiceResult<AgentRunStartedResponse>.Conflict(NoContext);
         if (!RuleProposer.AllowedTypes(action.ActionType).Contains(request.RuleType))
-            return ServiceResult<AgentRunResultResponse>.Invalid("Jenis aturan tidak cocok dengan aksi yang ditolak.");
+            return ServiceResult<AgentRunStartedResponse>.Invalid("Jenis aturan tidak cocok dengan aksi yang ditolak.");
         if (request.ValidUntil < context.Today)
-            return ServiceResult<AgentRunResultResponse>.Invalid("Masa berlaku aturan sudah lewat.");
+            return ServiceResult<AgentRunStartedResponse>.Invalid("Masa berlaku aturan sudah lewat.");
 
         var rule = new OwnerRule
         {
@@ -118,7 +150,7 @@ public class AgentService(AgentRepository repository, AgentRunner runner, RulePr
             && r.SupplierId == rule.SupplierId && r.ValidUntil == rule.ValidUntil))
             await repository.AddRuleAsync(rule, cancellationToken);
 
-        return await RunAsync(AgentRunTrigger.ActionRejected, cancellationToken);
+        return await StartAsync(AgentRunTrigger.ActionRejected, cancellationToken);
     }
 
     public async Task<List<PlanResponse>> GetPlansAsync(CancellationToken cancellationToken)
@@ -133,17 +165,28 @@ public class AgentService(AgentRepository repository, AgentRunner runner, RulePr
     {
         if (await repository.FindRunAsync(runId, cancellationToken) is not { } run) return null;
         var steps = await repository.GetStepsAsync(runId, cancellationToken);
+        var context = await repository.GetContextAsync(cancellationToken);
+        var codes = context is null ? null : new CodeNames(context);
+
+        var stopped = steps.LastOrDefault(s => s.ToolName == StoppedStep) is { } last
+            ? JsonSerializer.Deserialize<StoppedOutput>(last.Output)
+            : null;
+        // Run yang gagal tanpa langkah penutup berarti prosesnya terputus.
+        if (run.Status == AgentRunStatus.Failed) stopped ??= new StoppedOutput(Crashed, CanRetry: true);
+
         return new AgentRunResponse(
-            run.Id, run.Trigger, run.Status, run.StartedAt, run.FinishedAt, steps.Sum(s => s.TokenCount),
-            steps.ConvertAll(s => new AgentStepResponse(
-                s.StepNo, s.ToolName, JsonSerializer.Deserialize<JsonElement>(s.Input),
-                JsonSerializer.Deserialize<JsonElement>(s.Output), s.DurationMs, s.TokenCount, s.Model)));
+            run.Id, run.Trigger, run.Status, stopped?.Message, stopped?.CanRetry ?? false,
+            run.StartedAt, run.FinishedAt, steps.Sum(s => s.TokenCount),
+            steps.ConvertAll(s => ToResponse(s, codes)));
     }
 
-    private async Task<ServiceResult<AgentRunResultResponse>> FinishAsync(AgentRun run, AgentOutcome outcome)
+    private static AgentStepResponse ToResponse(AgentStep step, CodeNames? codes)
     {
-        await repository.FinishRunAsync(run, outcome.Status);
-        return new(new AgentRunResultResponse(run.Id, outcome.Status, outcome.Message, outcome.CanRetry, null));
+        var input = JsonSerializer.Deserialize<JsonElement>(step.Input);
+        var output = JsonSerializer.Deserialize<JsonElement>(step.Output);
+        return new AgentStepResponse(
+            step.StepNo, StepSummary.Of(step.ToolName, input, output, codes),
+            step.ToolName, input, output, step.DurationMs, step.TokenCount, step.Model);
     }
 
     private static bool IsStillValid(AgentContext current, PlanDraft draft)
@@ -177,18 +220,41 @@ public class AgentService(AgentRepository repository, AgentRunner runner, RulePr
                 TargetId = action.TargetId,
                 CashImpact = cashImpact,
                 Certainty = certainty,
-                Payload = JsonSerializer.Serialize(new ActionPayload(action.Date)),
+                Payload = JsonSerializer.Serialize(new ActionPayload(action.Date, draft.Reasons[index])),
                 IdempotencyKey = $"{plan.Id:N}-{index + 1:D3}"
             };
         }).ToList();
         return (plan, actions);
     }
 
-    private static PlanResponse ToResponse(Plan plan, IEnumerable<PlanAction> actions, AgentContext? context) => new(
-        plan.Id, plan.Version, plan.Status, plan.ProjectedCash, plan.Explanation,
-        actions.Select(a => new PlanActionResponse(
-            a.Id, a.ActionType, a.TargetId, TargetName(a, context),
-            JsonSerializer.Deserialize<ActionPayload>(a.Payload)!.Date, a.CashImpact, a.Certainty, a.Status)).ToList());
+    private static PlanResponse ToResponse(Plan plan, IEnumerable<PlanAction> actions, AgentContext? context)
+    {
+        var rows = actions.Select(a => (Action: a, Payload: JsonSerializer.Deserialize<ActionPayload>(a.Payload)!)).ToList();
+        var proposed = rows.ConvertAll(r => new ProposedAction
+        {
+            Type = r.Action.ActionType, TargetId = r.Action.TargetId, Date = r.Payload.Date
+        });
+        // Aksi yang ditolak tidak akan berjalan, jadi tidak ikut dihitung.
+        var kept = proposed.Where((_, i) => rows[i].Action.Status != PlanActionStatus.Rejected).ToList();
+        // Dihitung dari data terbaru. Null jika rencana lama sudah tidak bisa dijalankan pada data sekarang.
+        var isInfeasible = plan.Status == PlanStatus.Infeasible;
+        var projection = context is null ? null
+            : isInfeasible ? PlanPolicy.BestCase(context)
+            : CashEngine.Simulate(context.Cash, kept).Projection;
+
+        return new PlanResponse(
+            plan.Id, plan.Version, plan.Status, plan.ProjectedCash, plan.Explanation,
+            projection is null ? null : CashSummary.Of(projection, isInfeasible),
+            rows.Select((r, i) =>
+            {
+                var po = context?.Cash.PurchaseOrders.FirstOrDefault(p => p.Id == r.Action.TargetId);
+                return new PlanActionResponse(
+                    r.Action.Id, r.Action.ActionType, r.Action.TargetId, TargetName(r.Action, context), r.Payload.Date,
+                    r.Action.CashImpact, r.Action.Certainty, r.Action.Status, r.Payload.Reason ?? "",
+                    projection is { TargetMet: true } && kept.Contains(proposed[i]) && PlanPolicy.IsOptional(context!, kept, proposed[i]),
+                    po?.StockDaysLeft, po?.IsBestSeller ?? false);
+            }).ToList());
+    }
 
     private static string TargetName(PlanAction action, AgentContext? context)
     {

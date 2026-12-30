@@ -1,0 +1,24 @@
+using KaZ.Api.Data;
+using KaZ.Api.Repositories;
+
+namespace KaZ.Api.Services.Agent;
+
+public static class AgentSetup
+{
+    /// <summary>Dipakai Program.cs dan test, supaya pemisahan usaha yang diuji sama dengan yang berjalan.</summary>
+    public static IServiceCollection AddAgent(this IServiceCollection services)
+    {
+        services.AddHttpContextAccessor();
+        services.AddScoped<JobBusiness>();
+        services.AddScoped<ICurrentBusiness>(provider => provider.GetRequiredService<JobBusiness>() is { BusinessId: not null } job
+            ? job
+            : new TokenCurrentBusiness(provider.GetRequiredService<IHttpContextAccessor>()));
+        services.AddScoped<CashDataRepository>();
+        services.AddScoped<AgentRepository>();
+        services.AddScoped<AgentRunner>();
+        services.AddScoped<RuleProposer>();
+        services.AddScoped<AgentService>();
+        services.AddSingleton<AgentJobQueue>();
+        return services;
+    }
+}

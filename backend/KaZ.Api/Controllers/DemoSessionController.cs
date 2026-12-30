@@ -6,20 +6,18 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace KaZ.Api.Controllers;
 
-/// <summary>Token untuk usaha demo lokal. Hanya aktif di Development, sampai sesi demo per pengunjung dibuat.</summary>
+/// <summary>Membuat usaha demo baru untuk satu pengunjung, lalu memberi token yang hanya berlaku untuk usaha itu.</summary>
 [ApiController]
 [AllowAnonymous]
 [Route("api/demo-session")]
-public class DemoSessionController(IHostEnvironment environment) : ControllerBase
+public class DemoSessionController(AppDbContext db) : ControllerBase
 {
     [HttpPost]
-    public IActionResult Create()
+    public async Task<IActionResult> Create(CancellationToken cancellationToken)
     {
-        if (!environment.IsDevelopment()) return NotFound();
-
+        var businessId = await DemoData.CreateSessionAsync(db, cancellationToken);
         var identity = new ClaimsIdentity(
-            [new Claim(TokenCurrentBusiness.ClaimType, DemoData.LocalBusinessId.ToString())],
-            BearerTokenDefaults.AuthenticationScheme);
+            [new Claim(TokenCurrentBusiness.ClaimType, businessId.ToString())], BearerTokenDefaults.AuthenticationScheme);
         return SignIn(new ClaimsPrincipal(identity), BearerTokenDefaults.AuthenticationScheme);
     }
 }

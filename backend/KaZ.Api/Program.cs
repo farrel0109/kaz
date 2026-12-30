@@ -10,8 +10,6 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 
-builder.Services.AddHttpContextAccessor();
-builder.Services.AddScoped<ICurrentBusiness, TokenCurrentBusiness>();
 builder.Services.AddDbContext<AppDbContext>(options => AppDbContext.Configure(
     options,
     builder.Configuration.GetConnectionString("Default")
@@ -23,12 +21,10 @@ builder.Services.AddScoped<PurchaseOrderRepository>();
 builder.Services.AddScoped<PurchaseOrderService>();
 builder.Services.AddScoped<CashEntryRepository>();
 builder.Services.AddScoped<CashEntryService>();
-builder.Services.AddScoped<CashDataRepository>();
 builder.Services.AddScoped<CashPlanService>();
-builder.Services.AddScoped<AgentRepository>();
-builder.Services.AddScoped<AgentRunner>();
-builder.Services.AddScoped<RuleProposer>();
-builder.Services.AddScoped<AgentService>();
+builder.Services.AddScoped<DashboardService>();
+builder.Services.AddAgent();
+builder.Services.AddHostedService<AgentWorker>();
 builder.Services.Configure<GeminiOptions>(builder.Configuration.GetSection("Gemini"));
 builder.Services.AddHttpClient<ILlmClient, GeminiClient>(http =>
     {
@@ -38,7 +34,8 @@ builder.Services.AddHttpClient<ILlmClient, GeminiClient>(http =>
     .RedactLoggedHeaders(["x-goog-api-key"]);
 
 // Semua endpoint wajib memakai token, kecuali yang diberi AllowAnonymous.
-builder.Services.AddAuthentication(BearerTokenDefaults.AuthenticationScheme).AddBearerToken();
+builder.Services.AddAuthentication(BearerTokenDefaults.AuthenticationScheme).AddBearerToken(
+    options => options.BearerTokenExpiration = DemoData.SessionLifetime);
 builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
@@ -48,18 +45,6 @@ builder.Services.AddControllers()
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
-
-// Mengisi data demo lokal: dotnet run --project backend/KaZ.Api --launch-profile http -- seed-demo
-if (args.Contains("seed-demo"))
-{
-    if (!app.Environment.IsDevelopment())
-        throw new InvalidOperationException("seed-demo hanya boleh dijalankan di Development.");
-
-    using var scope = app.Services.CreateScope();
-    var added = await DemoData.SeedLocalAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
-    Console.WriteLine(added ? "Data demo ditambahkan." : "Data demo sudah ada, tidak ada yang diubah.");
-    return;
-}
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
