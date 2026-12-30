@@ -1,0 +1,18 @@
+namespace KaZ.Api.Services;
+
+/// <summary>Batas sesi demo, diisi dari bagian "Demo" di konfigurasi. Penjelasannya ada di docs/deploy.md.</summary>
+public sealed class DemoOptions
+{
+    public TimeSpan SessionLifetime { get; set; }
+    public TimeSpan CleanupInterval { get; set; }
+    public int SessionsPerIp { get; set; }
+    public TimeSpan SessionsPerIpWindow { get; set; }
+    public int RunsPerSession { get; set; }
+
+    /// <summary>Untuk semua pengunjung bersama-sama, dihitung per hari UTC. Nilai 0 mematikan agen.</summary>
+    public int RunsPerDay { get; set; }
+
+    public bool IsValid() =>
+        SessionLifetime > TimeSpan.Zero && CleanupInterval > TimeSpan.Zero && SessionsPerIpWindow > TimeSpan.Zero
+        && SessionsPerIp > 0 && RunsPerSession > 0 && RunsPerDay >= 0;
+}

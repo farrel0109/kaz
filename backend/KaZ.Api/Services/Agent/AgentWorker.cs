@@ -21,22 +21,27 @@ public sealed class AgentWorker(AgentJobQueue queue, IServiceScopeFactory scopes
 {
     private const int MaxParallelRuns = 4;
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    /// <summary>Ditunggu sebelum server menerima permintaan, supaya run baru tidak ikut ditandai gagal.</summary>
+    public override async Task StartAsync(CancellationToken cancellationToken)
     {
         try
         {
             await using var scope = scopes.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<AgentRepository>().FailInterruptedRunsAsync(stoppingToken);
+            var count = await scope.ServiceProvider.GetRequiredService<AgentRepository>()
+                .FailInterruptedRunsAsync(DateTimeOffset.UtcNow, cancellationToken);
+            if (count > 0) logger.LogWarning("{Count} run terputus ditandai gagal.", count);
         }
-        catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogError(exception, "Run lama yang terputus belum bisa ditandai gagal.");
         }
+        await base.StartAsync(cancellationToken);
+    }
 
-        await Parallel.ForEachAsync(queue.ReadAllAsync(stoppingToken),
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        Parallel.ForEachAsync(queue.ReadAllAsync(stoppingToken),
             new ParallelOptions { MaxDegreeOfParallelism = MaxParallelRuns, CancellationToken = stoppingToken },
             async (job, cancellationToken) => await ProcessAsync(job, cancellationToken));
-    }
 
     /// <summary>Tidak melempar kesalahan, supaya satu run yang gagal tidak menghentikan run lain.</summary>
     public async Task ProcessAsync(AgentJob job, CancellationToken cancellationToken)

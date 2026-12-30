@@ -158,8 +158,8 @@ public class AgentWorkerTests
     {
         await TestDatabase.CreateBusinessAsync();
         await using var db = TestDatabase.Create(null);
-        var first = await DemoData.CreateSessionAsync(db, default);
-        var second = await DemoData.CreateSessionAsync(db, default);
+        var first = await DemoData.CreateSessionAsync(db, TimeSpan.FromHours(12), default);
+        var second = await DemoData.CreateSessionAsync(db, TimeSpan.FromHours(12), default);
 
         Assert.NotEqual(first, second);
         await using var owner = TestDatabase.Create(first);

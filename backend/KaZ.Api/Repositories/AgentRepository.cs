@@ -3,6 +3,7 @@ using KaZ.Api.Models;
 using KaZ.Api.Services;
 using KaZ.Api.Services.Agent;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace KaZ.Api.Repositories;
@@ -61,9 +62,23 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
         }
     }
 
-    /// <summary>Hanya dipanggil saat aplikasi mulai: run yang masih Running milik proses sebelumnya, di semua usaha.</summary>
-    public Task FailInterruptedRunsAsync(CancellationToken cancellationToken) =>
-        db.AgentRuns.IgnoreQueryFilters().Where(r => r.Status == AgentRunStatus.Running)
+    public Task<IDbContextTransaction> BeginAsync(CancellationToken cancellationToken) =>
+        db.Database.BeginTransactionAsync(cancellationToken);
+
+    /// <summary>Usulan aturan tidak dihitung, karena jumlahnya sudah dibatasi oleh jumlah aksi yang bisa ditolak.</summary>
+    public Task<int> CountPlanRunsAsync(CancellationToken cancellationToken) =>
+        db.AgentRuns.CountAsync(r => r.Trigger != AgentRunTrigger.RuleProposal, cancellationToken);
+
+    /// <summary>Menambah hitungan harian dalam satu perintah, supaya permintaan bersamaan tidak melewati batas. False jika habis.</summary>
+    public async Task<bool> TryUseDailyRunAsync(DateOnly day, int limit, CancellationToken cancellationToken) =>
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO agent_usage (day, run_count) SELECT {day}, 1 WHERE {limit} > 0
+            ON CONFLICT (day) DO UPDATE SET run_count = agent_usage.run_count + 1 WHERE agent_usage.run_count < {limit}
+            """, cancellationToken) == 1;
+
+    /// <summary>Hanya dipanggil saat aplikasi mulai: run milik proses sebelumnya yang masih Running, di semua usaha.</summary>
+    public Task<int> FailInterruptedRunsAsync(DateTimeOffset startedBefore, CancellationToken cancellationToken) =>
+        db.AgentRuns.IgnoreQueryFilters().Where(r => r.Status == AgentRunStatus.Running && r.StartedAt < startedBefore)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(r => r.Status, AgentRunStatus.Failed)
                 .SetProperty(r => r.FinishedAt, DateTimeOffset.UtcNow), cancellationToken);

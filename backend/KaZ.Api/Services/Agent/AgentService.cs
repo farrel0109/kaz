@@ -2,6 +2,7 @@ using System.Text.Json;
 using KaZ.Api.Contracts;
 using KaZ.Api.Models;
 using KaZ.Api.Repositories;
+using Microsoft.Extensions.Options;
 
 namespace KaZ.Api.Services.Agent;
 
@@ -9,10 +10,12 @@ public sealed record ServiceResult<T>(T? Value, string? Error = null, int Status
 {
     public static ServiceResult<T> Conflict(string error) => new(null, error, StatusCodes.Status409Conflict);
     public static ServiceResult<T> NotFound(string error) => new(null, error, StatusCodes.Status404NotFound);
+    public static ServiceResult<T> TooMany(string error) => new(null, error, StatusCodes.Status429TooManyRequests);
     public static ServiceResult<T> Invalid(string error) => new(null, error, StatusCodes.Status400BadRequest);
 }
 
-public class AgentService(AgentRepository repository, AgentRunner runner, RuleProposer proposer, AgentJobQueue queue)
+public class AgentService(
+    AgentRepository repository, AgentRunner runner, RuleProposer proposer, AgentJobQueue queue, IOptions<DemoOptions> options)
 {
     /// <summary>Langkah terakhir run yang berhenti tanpa rencana. Isinya pesan untuk pemilik.</summary>
     public const string StoppedStep = "berhenti";
@@ -32,8 +35,18 @@ public class AgentService(AgentRepository repository, AgentRunner runner, RulePr
             return ServiceResult<AgentRunStartedResponse>.Conflict(NoContext);
         if (await repository.HasExecutedPlanAsync(context.Cash.Goal.Id, cancellationToken))
             return ServiceResult<AgentRunStartedResponse>.Conflict(AlreadyExecuted);
+
+        // Run dan hitungan hariannya tersimpan bersama. Jika salah satu batas habis, keduanya dibatalkan.
+        await using var transaction = await repository.BeginAsync(cancellationToken);
         if (await repository.TryStartRunAsync(context.Cash.Goal, trigger, cancellationToken) is not { } run)
             return ServiceResult<AgentRunStartedResponse>.Conflict(Busy);
+        var limits = options.Value;
+        if (await repository.CountPlanRunsAsync(cancellationToken) > limits.RunsPerSession)
+            return ServiceResult<AgentRunStartedResponse>.TooMany(
+                $"Sesi demo ini sudah memakai {limits.RunsPerSession} kali jalan agen. Keluar, lalu mulai sesi baru.");
+        if (!await repository.TryUseDailyRunAsync(DateOnly.FromDateTime(DateTime.UtcNow), limits.RunsPerDay, cancellationToken))
+            return ServiceResult<AgentRunStartedResponse>.TooMany("Batas pemakaian agen untuk hari ini sudah habis. Coba lagi besok.");
+        await transaction.CommitAsync(cancellationToken);
 
         queue.Add(new AgentJob(run.BusinessId, run.Id));
         return new(new AgentRunStartedResponse(run.Id));

@@ -133,6 +133,22 @@ namespace KaZ.Api.Data.Migrations
                     b.ToTable("agent_steps", (string)null);
                 });
 
+            modelBuilder.Entity("KaZ.Api.Models.AgentUsage", b =>
+                {
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<int>("RunCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("run_count");
+
+                    b.HasKey("Day")
+                        .HasName("pk_agent_usage");
+
+                    b.ToTable("agent_usage", (string)null);
+                });
+
             modelBuilder.Entity("KaZ.Api.Models.Approval", b =>
                 {
                     b.Property<Guid>("Id")

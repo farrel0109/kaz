@@ -5,6 +5,8 @@ using KaZ.Api.Services;
 using KaZ.Api.Services.Agent;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,6 +27,12 @@ builder.Services.AddScoped<CashPlanService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddAgent();
 builder.Services.AddHostedService<AgentWorker>();
+builder.Services.AddScoped<DemoSessionRepository>();
+builder.Services.AddHostedService<DemoCleanupWorker>();
+builder.Services.AddOptions<DemoOptions>().BindConfiguration("Demo")
+    .Validate(o => o.IsValid(), "Semua nilai di bagian Demo wajib diisi. Hanya RunsPerDay yang boleh 0.").ValidateOnStart();
+builder.Services.AddSessionRateLimit();
+builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 builder.Services.Configure<GeminiOptions>(builder.Configuration.GetSection("Gemini"));
 builder.Services.AddHttpClient<ILlmClient, GeminiClient>(http =>
     {
@@ -35,7 +43,10 @@ builder.Services.AddHttpClient<ILlmClient, GeminiClient>(http =>
 
 // Semua endpoint wajib memakai token, kecuali yang diberi AllowAnonymous.
 builder.Services.AddAuthentication(BearerTokenDefaults.AuthenticationScheme).AddBearerToken(
-    options => options.BearerTokenExpiration = DemoData.SessionLifetime);
+    options => options.BearerTokenExpiration = builder.Configuration.GetValue<TimeSpan>("Demo:SessionLifetime"));
+// Token ditandatangani dengan kunci ini. Tanpa folder tetap, semua sesi berakhir setiap kali container diganti.
+if (builder.Configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath)
+    builder.Services.AddDataProtection().SetApplicationName("KaZ").PersistKeysToFileSystem(new DirectoryInfo(keysPath));
 builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
@@ -46,6 +57,12 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+}
+
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
@@ -54,9 +71,15 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+// Di Docker, hasil build frontend ada di wwwroot. Saat pengembangan folder itu tidak ada dan halamannya dilayani Vite.
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapControllers();
+app.MapHealthChecks("/health").AllowAnonymous();
 
 app.Run();

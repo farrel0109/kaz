@@ -2,9 +2,11 @@ using KaZ.Api.Contracts;
 using KaZ.Api.Data;
 using KaZ.Api.Models;
 using KaZ.Api.Repositories;
+using KaZ.Api.Services;
 using KaZ.Api.Services.Agent;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using static KaZ.Tests.FakeLlm;
 
@@ -61,8 +63,13 @@ internal static class TestDatabase
         return businessId;
     }
 
-    public static AgentService Service(AppDbContext db, ILlmClient llm) => new(
-        new AgentRepository(db, new CashDataRepository(db)), new AgentRunner(llm), new RuleProposer(llm), new AgentJobQueue());
+    /// <summary>Batas dibuat longgar, karena hitungan harian dipakai bersama oleh semua test.</summary>
+    public static DemoOptions Limits(int runsPerSession = int.MaxValue, int runsPerDay = int.MaxValue) =>
+        new() { RunsPerSession = runsPerSession, RunsPerDay = runsPerDay };
+
+    public static AgentService Service(AppDbContext db, ILlmClient llm, DemoOptions? limits = null) => new(
+        new AgentRepository(db, new CashDataRepository(db)), new AgentRunner(llm), new RuleProposer(llm), new AgentJobQueue(),
+        Options.Create(limits ?? Limits()));
 
     /// <summary>Menjalankan run sampai selesai di test, tanpa antrean latar belakang.</summary>
     public static async Task<ServiceResult<FinishedRun>> RunAsync(this AgentService service, AgentRunTrigger trigger, CancellationToken token) =>

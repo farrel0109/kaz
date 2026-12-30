@@ -6,8 +6,6 @@ namespace KaZ.Api.Data;
 /// <summary>Skenario acuan di docs/rancangan.md. Semua data fiktif, dimulai 10 Januari 2027.</summary>
 public static class DemoData
 {
-    public static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(12);
-
     /// <summary>Membuat satu set data untuk satu usaha, sehingga setiap sesi demo bisa punya salinan sendiri.</summary>
     public static IReadOnlyList<object> Create(Guid businessId)
     {
@@ -38,11 +36,11 @@ public static class DemoData
     }
 
     /// <summary>Usaha baru untuk satu sesi demo, sehingga pengunjung lain tidak melihat perubahannya.</summary>
-    public static async Task<Guid> CreateSessionAsync(AppDbContext db, CancellationToken cancellationToken)
+    public static async Task<Guid> CreateSessionAsync(AppDbContext db, TimeSpan lifetime, CancellationToken cancellationToken)
     {
         var businessId = Guid.NewGuid();
         var rows = Create(businessId);
-        rows.OfType<Business>().Single().ExpiresAt = DateTimeOffset.UtcNow + SessionLifetime;
+        rows.OfType<Business>().Single().ExpiresAt = DateTimeOffset.UtcNow + lifetime;
         db.AddRange(rows);
         await db.SaveChangesAsync(cancellationToken);
         return businessId;

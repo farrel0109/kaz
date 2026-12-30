@@ -1,0 +1,12 @@
+**/bin
+**/obj
+**/node_modules
+**/dist
+**/.env*
+**/secrets.json
+**/appsettings.Development.json
+.git
+.github
+.claude
+docs
+backend/KaZ.Tests

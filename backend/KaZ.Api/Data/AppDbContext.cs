@@ -22,6 +22,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentBusine
     public DbSet<OutboundMessage> OutboundMessages => Set<OutboundMessage>();
     public DbSet<AgentRun> AgentRuns => Set<AgentRun>();
     public DbSet<AgentStep> AgentSteps => Set<AgentStep>();
+    public DbSet<AgentUsage> AgentUsage => Set<AgentUsage>();
 
     // Tanpa token nilainya Guid.Empty, sehingga kueri mengembalikan nol baris, bukan semua data.
     private Guid CurrentBusinessId => currentBusiness.BusinessId ?? Guid.Empty;
@@ -69,6 +70,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentBusine
             action.Property(a => a.Payload).HasColumnType("jsonb");
             action.HasIndex(a => a.IdempotencyKey).IsUnique();
         });
+        modelBuilder.Entity<AgentUsage>().HasKey(u => u.Day);
         // Satu target hanya boleh punya satu agen yang berjalan, supaya versi rencana tidak bertabrakan.
         modelBuilder.Entity<AgentRun>().HasIndex(r => r.GoalId).IsUnique().HasFilter("status = 'Running'");
         modelBuilder.Entity<AgentStep>(step =>
