@@ -22,6 +22,8 @@ builder.Services.AddScoped<PurchaseOrderRepository>();
 builder.Services.AddScoped<PurchaseOrderService>();
 builder.Services.AddScoped<CashEntryRepository>();
 builder.Services.AddScoped<CashEntryService>();
+builder.Services.AddScoped<CashDataRepository>();
+builder.Services.AddScoped<CashPlanService>();
 
 // Semua endpoint wajib memakai token, kecuali yang diberi AllowAnonymous.
 builder.Services.AddAuthentication(BearerTokenDefaults.AuthenticationScheme).AddBearerToken();

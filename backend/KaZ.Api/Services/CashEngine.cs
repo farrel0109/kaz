@@ -1,0 +1,172 @@
+using System.Text.Json.Serialization;
+using KaZ.Api.Models;
+
+namespace KaZ.Api.Services;
+
+public enum PlanActionType
+{
+    [JsonStringEnumMemberName("COLLECT_INVOICE")] CollectInvoice,
+    [JsonStringEnumMemberName("POSTPONE_PO")] PostponePo,
+    [JsonStringEnumMemberName("PARTIAL_PAY_PO")] PartialPayPo
+}
+
+/// <summary>Date adalah tanggal bayar invoice, tanggal bayar baru PO, atau tanggal pelunasan sisa PO.</summary>
+public sealed record PlanAction
+{
+    public required PlanActionType Type { get; init; }
+    public required Guid TargetId { get; init; }
+    public required DateOnly Date { get; init; }
+}
+
+public enum CashWarning
+{
+    TargetBelowMinimum,
+    LowestBelowMinimum,
+    NoReserve,
+    DependsOnUncertainCash
+}
+
+public sealed record CashData(
+    CashGoal Goal,
+    IReadOnlyList<CashEntry> Entries,
+    IReadOnlyList<Invoice> Invoices,
+    IReadOnlyList<PurchaseOrder> PurchaseOrders,
+    IReadOnlySet<Guid> PartialPaymentSupplierIds);
+
+/// <summary>Cash menghitung semua arus. Dua angka lain hanya memakai arus dengan kepastian yang disebut.</summary>
+public sealed record DailyCash(DateOnly Date, decimal Cash, decimal CertainCash, decimal CertainAndPromisedCash);
+
+public sealed record CashProjection(
+    decimal MinimumCash,
+    bool TargetMet,
+    DailyCash AtTarget,
+    DailyCash Lowest,
+    IReadOnlyList<CashWarning> Warnings,
+    IReadOnlyList<DailyCash> Days);
+
+public sealed record CashResult(CashProjection? Projection, string? Error);
+
+/// <summary>Mesin kas: perhitungan murni tanpa database dan tanpa LLM.</summary>
+public static class CashEngine
+{
+    private const int DaysAfterTarget = 30;
+
+    private sealed record Flow(DateOnly Date, decimal Amount, CashCertainty Certainty);
+
+    /// <summary>Tanpa aksi, hasilnya adalah proyeksi kas saat ini.</summary>
+    public static CashResult Simulate(CashData data, IReadOnlyList<PlanAction> actions)
+    {
+        var actual = data.Entries.Where(e => !e.IsForecast).ToList();
+        if (actual.Count == 0) return Reject("Belum ada catatan kas nyata sebagai saldo awal.");
+
+        // Mulai dari catatan kas nyata terakhir, bukan jam server, supaya hasil demo tidak berubah setiap hari.
+        var start = actual.Max(e => e.EntryDate);
+        var end = data.Goal.TargetDate.AddDays(DaysAfterTarget);
+        if (data.Goal.TargetDate < start) return Reject("Tanggal target sudah lewat.");
+        if (actions.Any(a => a is null)) return Reject("Aksi tidak boleh kosong.");
+        if (actions.DistinctBy(a => a.TargetId).Count() != actions.Count)
+            return Reject("Satu invoice atau PO hanya boleh punya satu aksi.");
+
+        var flows = BaseFlows(data, start);
+        foreach (var action in actions)
+        {
+            if (action.Date < start || action.Date > end)
+                return Reject($"Tanggal aksi harus antara {start:yyyy-MM-dd} dan {end:yyyy-MM-dd}.");
+
+            var error = action.Type switch
+            {
+                PlanActionType.CollectInvoice => AddCollection(data, action, flows),
+                PlanActionType.PostponePo or PlanActionType.PartialPayPo => AddRelief(data, action, start, flows),
+                _ => "Jenis aksi tidak dikenal."
+            };
+            if (error is not null) return Reject(error);
+        }
+
+        return new CashResult(Project(data.Goal, flows, start, end), null);
+    }
+
+    private static CashResult Reject(string error) => new(null, error);
+
+    private static List<Flow> BaseFlows(CashData data, DateOnly start)
+    {
+        // Perkiraan sebelum tanggal mulai diabaikan, karena sudah digantikan catatan kas nyata.
+        // Pengeluaran selalu dianggap pasti, supaya kas pasti tidak terlihat lebih besar dari kenyataan.
+        var entries = data.Entries
+            .Where(e => !e.IsForecast || e.EntryDate >= start)
+            .Select(e => e.Direction == CashDirection.In
+                ? new Flow(Later(e.EntryDate, start), e.Amount, e.IsForecast ? e.Certainty : CashCertainty.Certain)
+                : new Flow(Later(e.EntryDate, start), -e.Amount, CashCertainty.Certain));
+
+        var purchaseOrders = data.PurchaseOrders
+            .Where(p => p.Status == PurchaseOrderStatus.Open)
+            .Select(p => new Flow(Later(p.PayDate, start), -p.Amount, CashCertainty.Certain));
+
+        return [.. entries, .. purchaseOrders];
+    }
+
+    private static string? AddCollection(CashData data, PlanAction action, List<Flow> flows)
+    {
+        var invoice = data.Invoices.FirstOrDefault(i => i.Id == action.TargetId);
+        if (invoice is null) return "Invoice tidak ditemukan.";
+        if (invoice.Status != InvoiceStatus.Open) return "Invoice sudah lunas.";
+
+        var certainty = invoice.PromisedDate <= action.Date ? CashCertainty.Promised : CashCertainty.Uncertain;
+        flows.Add(new Flow(action.Date, invoice.Amount - invoice.PaidAmount, certainty));
+        return null;
+    }
+
+    private static string? AddRelief(CashData data, PlanAction action, DateOnly start, List<Flow> flows)
+    {
+        var po = data.PurchaseOrders.FirstOrDefault(p => p.Id == action.TargetId);
+        if (po is null) return "PO tidak ditemukan.";
+        if (po.Status != PurchaseOrderStatus.Open) return "PO sudah dibayar.";
+        if (po.IsShipped) return "PO yang sudah dikirim tidak bisa ditunda atau dibayar separuh.";
+
+        var dueDate = Later(po.PayDate, start);
+        if (action.Date <= dueDate) return "Tanggal baru harus setelah tanggal bayar PO.";
+
+        var deferred = po.Amount;
+        if (action.Type == PlanActionType.PartialPayPo)
+        {
+            if (!data.PartialPaymentSupplierIds.Contains(po.SupplierId))
+                return "Supplier PO ini tidak menerima pembayaran sebagian.";
+            deferred -= Math.Round(po.Amount / 2, 2);
+        }
+
+        // Keringanan belum disetujui supplier, jadi kas pasti tetap memakai jadwal bayar semula.
+        flows.Add(new Flow(dueDate, deferred, CashCertainty.Uncertain));
+        flows.Add(new Flow(action.Date, -deferred, CashCertainty.Uncertain));
+        return null;
+    }
+
+    private static CashProjection Project(CashGoal goal, List<Flow> flows, DateOnly start, DateOnly end)
+    {
+        var flowsByDate = flows.ToLookup(f => f.Date);
+        var days = new List<DailyCash>();
+        decimal cash = 0, certain = 0, promised = 0;
+        for (var date = start; date <= end; date = date.AddDays(1))
+        {
+            foreach (var flow in flowsByDate[date])
+            {
+                cash += flow.Amount;
+                if (flow.Certainty == CashCertainty.Certain) certain += flow.Amount;
+                if (flow.Certainty == CashCertainty.Promised) promised += flow.Amount;
+            }
+            days.Add(new DailyCash(date, cash, certain, certain + promised));
+        }
+
+        var atTarget = days.Single(d => d.Date == goal.TargetDate);
+        var lowest = days.MinBy(d => d.Cash)!;
+        var targetMet = atTarget.Cash >= goal.MinimumCash;
+
+        var warnings = new List<CashWarning>();
+        if (!targetMet) warnings.Add(CashWarning.TargetBelowMinimum);
+        if (lowest.Cash < goal.MinimumCash) warnings.Add(CashWarning.LowestBelowMinimum);
+        if (atTarget.Cash == 0 || lowest.Cash == 0) warnings.Add(CashWarning.NoReserve);
+        if (targetMet && atTarget.CertainCash < goal.MinimumCash) warnings.Add(CashWarning.DependsOnUncertainCash);
+
+        return new CashProjection(goal.MinimumCash, targetMet, atTarget, lowest, warnings, days);
+    }
+
+    private static DateOnly Later(DateOnly a, DateOnly b) => a > b ? a : b;
+}

@@ -13,3 +13,4 @@ Setiap bantuan AI dicatat di sini. Kolom peninjau diisi oleh anggota tim yang me
 | 30 Desember 2026 | Claude | Menulis kode tahap 1 kelompok D: data dummy skenario acuan, perintah `seed-demo`, dan 3 unit test | |
 | 30 Desember 2026 | Claude | Menulis kode tahap 1 kelompok E: endpoint GET invoice, PO, dan kas (Controller, Service, Repository), token demo khusus Development, unit test, dan uji langsung ke database lokal | |
 | 30 Desember 2026 | Claude | Mengubah aturan hapus data induk menjadi Restrict lewat migration `RestrictParentDelete`, beserta test-nya | |
+| 30 Desember 2026 | Claude | Menulis kode tahap 2: mesin kas (proyeksi harian, simulasi tiga aksi, peringatan), endpoint proyeksi dan simulasi, 19 unit test, serta tinjauan kode | |

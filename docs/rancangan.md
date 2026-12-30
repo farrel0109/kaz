@@ -28,7 +28,7 @@ Piutang yang belum masuk hitungan di atas: Toko X 7 dan Toko Y 5.
 | Toko X mundur ke 28 Januari, PO B tetap ditunda | -6 |
 | Rencana 3: kondisi di atas, PO A dibayar separuh | 0 |
 
-Hasil uji: belum ada.
+Hasil uji: kelima angka lolos unit test di `CashEngineTests` (30 Desember 2026).
 
 Catatan penerapan aturan:
 
