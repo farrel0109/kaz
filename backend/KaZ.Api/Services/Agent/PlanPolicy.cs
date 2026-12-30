@@ -22,10 +22,6 @@ public static class PlanPolicy
             return new CashResult(null, "Aksi sudah ditolak pemilik untuk target ini.");
         if (actions.Any(a => a is not null && ViolatesRule(context, a)))
             return new CashResult(null, "Aksi melanggar aturan pemilik yang masih berlaku.");
-        // Penundaan yang jatuh tempo lagi sebelum target hanya merepotkan supplier tanpa menambah kas target.
-        var target = context.Cash.Goal.TargetDate;
-        if (actions.Any(a => a is not null && a.Type != PlanActionType.CollectInvoice && a.Date <= target))
-            return new CashResult(null, $"PO harus ditunda atau dilunasi setelah tanggal target {target:yyyy-MM-dd}, supaya kas target bertambah.");
         return CashEngine.Simulate(context.Cash, actions);
     }
 
@@ -58,9 +54,12 @@ public static class PlanPolicy
     /// <summary>Rentang tanggal yang diterima untuk satu invoice atau PO, atau null jika tidak ada aksi yang diizinkan.</summary>
     public static (DateOnly From, DateOnly To)? ValidDates(AgentContext context, Guid targetId)
     {
-        var end = context.Cash.Goal.TargetDate.AddDays(CashEngine.DaysAfterTarget);
+        var target = context.Cash.Goal.TargetDate;
+        var end = target.AddDays(CashEngine.DaysAfterTarget);
+        // PO yang dibayar lagi sebelum target hanya merepotkan supplier tanpa menambah kas target.
+        var start = context.Cash.PurchaseOrders.Any(p => p.Id == targetId) ? target.AddDays(1) : context.Today;
         // Diuji langsung ke pemeriksaan yang sama, supaya petunjuk untuk LLM tidak pernah berbeda dari aturannya.
-        for (var date = context.Today; date <= end; date = date.AddDays(1))
+        for (var date = start; date <= end; date = date.AddDays(1))
         {
             if (Enum.GetValues<PlanActionType>().Any(type => IsAllowed(context, Action(type, targetId, date)))) return (date, end);
         }

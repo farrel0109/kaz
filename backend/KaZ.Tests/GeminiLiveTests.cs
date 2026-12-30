@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using KaZ.Api.Contracts;
 using KaZ.Api.Models;
+using KaZ.Api.Repositories;
 using KaZ.Api.Services.Agent;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -39,7 +40,7 @@ public class GeminiLiveTests(ITestOutputHelper output)
         var clock = Stopwatch.StartNew();
         var first = (await service.RunAsync(AgentRunTrigger.Manual, default)).Value!;
         var isFirstOk = await ReportAsync($"Kas kurang, percobaan {attempt}", service, first, clock.Elapsed,
-            first.Status == AgentRunStatus.Completed);
+            first.Status == AgentRunStatus.Completed && first.Plan!.Actions.All(a => a.CashImpact != 0));
 
         var tokoY = first.Plan?.Actions.FirstOrDefault(a => a.TargetName == "Toko Y");
         if (tokoY is null)
@@ -48,6 +49,8 @@ public class GeminiLiveTests(ITestOutputHelper output)
             return;
         }
 
+        var context = await new AgentRepository(db, new CashDataRepository(db)).GetContextAsync(default);
+        var tokoYCode = new CodeNames(context!).CodeOf(tokoY.TargetId);
         await WaitForRateLimitAsync();
         clock.Restart();
         var proposal = (await service.RejectAsync(tokoY.Id, "Toko Y pelanggan lama, jangan ditagih dulu sampai akhir bulan", default)).Value!;
@@ -56,9 +59,13 @@ public class GeminiLiveTests(ITestOutputHelper output)
         {
             RuleType = proposal.RuleType, ValidUntil = proposal.ValidUntil, Reason = proposal.Reason
         }, default)).Value!;
-        var isSecondOk = await ReportAsync($"Toko Y ditolak, percobaan {attempt}", service, second, clock.Elapsed,
-            second.Status == AgentRunStatus.Completed && proposal.FromLlm
-                && second.Plan!.Actions.All(a => a.TargetName != "Toko Y"));
+        var duration = clock.Elapsed;
+        var steps = (await service.GetRunAsync(second.RunId, default))!.Steps;
+        var isTokoYUsed = steps.Any(s => s.Input.GetRawText().Contains($"\"{tokoYCode}\""));
+        output.WriteLine($"Toko Y ({tokoYCode}) muncul lagi: {(isTokoYUsed ? "ya" : "tidak")}");
+        var isSecondOk = await ReportAsync($"Toko Y ditolak, percobaan {attempt}", service, second, duration,
+            second.Status == AgentRunStatus.Completed && proposal.FromLlm && !isTokoYUsed
+                && second.Plan!.Actions.All(a => a.TargetName != "Toko Y" && a.CashImpact != 0));
 
         Assert.True(isFirstOk && isSecondOk);
     }

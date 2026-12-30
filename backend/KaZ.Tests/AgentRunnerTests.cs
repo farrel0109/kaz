@@ -410,18 +410,43 @@ public class AgentRunnerTests
     }
 
     [Theory]
-    [InlineData("2027-01-23", false)]
-    [InlineData("2027-01-25", false)]
-    [InlineData("2027-01-26", true)]
-    public void Penundaan_po_harus_melewati_tanggal_target(string date, bool isAccepted)
+    [InlineData("POSTPONE_PO", 6, "2027-01-25", 0)]
+    [InlineData("PARTIAL_PAY_PO", 12, "2027-01-25", 0)]
+    [InlineData("COLLECT_INVOICE", 5, "2027-01-26", 0)]
+    [InlineData("POSTPONE_PO", 6, "2027-01-26", 6)]
+    [InlineData("PARTIAL_PAY_PO", 12, "2027-01-26", 6)]
+    public async Task Aksi_berpengaruh_nol_ditandai_di_simulasi_dan_ditolak_saat_diajukan(
+        string type, int million, string date, int impactMillion)
+    {
+        // Tanpa aksi ini pun target tetap tercapai, jadi penolakannya hanya karena pengaruh Rp0.
+        var context = AgentTestData.Context();
+        context.Cash.Entries.Single(e => e.Category == "Gaji").Amount = 10_000_000m;
+        var llm = new FakeLlm(Call("cari_piutang"), Call("cari_po"),
+            Simulate((type, million, date)), Submit("Pakai aksi ini.", (type, million, date)), Text("selesai"));
+
+        var outcome = await RunAsync(llm, context);
+
+        var row = JsonSerializer.Deserialize<JsonElement>(_steps[2].Output).GetProperty("pengaruh_aksi")[0];
+        var submitted = JsonSerializer.Deserialize<JsonElement>(_steps[3].Output);
+        Assert.Equal(impactMillion * 1_000_000m, row.GetProperty("pengaruh_kas_target").GetDecimal());
+        if (impactMillion > 0)
+        {
+            Assert.False(row.TryGetProperty("catatan", out _));
+            Assert.Equal(AgentRunStatus.Completed, outcome.Status);
+            return;
+        }
+        Assert.Equal("tidak berguna, hapus", row.GetProperty("catatan").GetString());
+        Assert.Null(outcome.Draft);
+        Assert.Contains($"{type} {row.GetProperty("id").GetString()}", submitted.GetProperty("masalah").GetString());
+    }
+
+    [Fact]
+    public void Tanggal_sah_semua_po_dimulai_sehari_setelah_target()
     {
         var context = AgentTestData.Context();
-        var po = context.Cash.PurchaseOrders.Single(p => p.Amount == 6_000_000m).Id;
 
-        var result = PlanPolicy.Evaluate(context,
-            [new() { Type = PlanActionType.PostponePo, TargetId = po, Date = DateOnly.Parse(date) }]);
-
-        Assert.Equal(isAccepted, result.Projection is not null);
+        Assert.All(context.Cash.PurchaseOrders, p =>
+            Assert.Equal((new DateOnly(2027, 1, 26), new DateOnly(2027, 2, 24)), PlanPolicy.ValidDates(context, p.Id)));
     }
 
     private static string Spaced(string json) => json.Replace("\":", "\": ").Replace(":  ", ": ");

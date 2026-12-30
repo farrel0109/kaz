@@ -13,6 +13,7 @@ public sealed record ToolOutcome(JsonObject Output, bool IsError = false, PlanDr
 /// <summary>Enam tool agen. Semuanya hanya membaca dan menghitung; ajukan_rencana hanya menghasilkan draf.</summary>
 public sealed class AgentTools(AgentContext context)
 {
+    private const string RemoveUseless = "Hapus aksi berpengaruh Rp0, atau untuk PO pakai tanggal di dalam tanggal_sah.";
     private readonly CodeNames _codes = new(context);
 
     public const string SubmitName = "ajukan_rencana";
@@ -108,7 +109,7 @@ public sealed class AgentTools(AgentContext context)
         var outcome = List("aturan", ActiveRules());
         outcome.Output["aksi_ditolak"] = new JsonArray([.. context.Rejected.Select(r => new JsonObject
         {
-            ["jenis"] = JsonNamingPolicy.SnakeCaseUpper.ConvertName(r.Type.ToString()),
+            ["jenis"] = Code(r.Type),
             ["id"] = _codes.CodeOf(r.TargetId)
         })]);
         return outcome;
@@ -145,14 +146,35 @@ public sealed class AgentTools(AgentContext context)
         outcome.Output["memenuhi_target"] = isMet;
         if (result.Projection is not null)
         {
-            outcome.Output["saran"] = isMet
+            var useless = UselessActions(actions);
+            outcome.Output["saran"] = (isMet
                 ? "ajukan: rencana ini sudah memenuhi target. Peringatan ditampilkan otomatis kepada pemilik."
-                : "lanjut_mencari: kas target masih di bawah batas minimum.";
+                : "lanjut_mencari: kas target masih di bawah batas minimum.")
+                + (useless.Length > 0 ? $" {RemoveUseless} Aksi itu: {useless}." : "");
+            outcome.Output["pengaruh_aksi"] = new JsonArray([.. actions.Select(DescribeImpact)]);
         }
         outcome.Output["tanggal_sah"] = new JsonObject(actions.Select(a => a.TargetId).Distinct()
             .Select(id => KeyValuePair.Create(_codes.CodeOf(id), ValidDates(id))));
         return outcome;
     }
+
+    private JsonObject DescribeImpact(ProposedAction action)
+    {
+        var impact = PlanPolicy.Impact(context, action).CashImpact;
+        var row = new JsonObject
+        {
+            ["id"] = _codes.CodeOf(action.TargetId), ["jenis"] = Code(action.Type), ["pengaruh_kas_target"] = impact
+        };
+        if (impact == 0) row["catatan"] = "tidak berguna, hapus";
+        return row;
+    }
+
+    /// <summary>Aksi yang tidak mengubah kas target, misalnya "POSTPONE_PO PO_1". Kosong jika semuanya berguna.</summary>
+    private string UselessActions(IEnumerable<ProposedAction> actions) => string.Join(", ", actions
+        .Where(a => PlanPolicy.Impact(context, a).CashImpact == 0)
+        .Select(a => $"{Code(a.Type)} {_codes.CodeOf(a.TargetId)}"));
+
+    private static string Code(PlanActionType type) => JsonNamingPolicy.SnakeCaseUpper.ConvertName(type.ToString());
 
     private JsonNode? ValidDates(Guid targetId) => PlanPolicy.ValidDates(context, targetId) is { } dates
         ? new JsonObject { ["dari"] = Iso(dates.From), ["sampai"] = Iso(dates.To) }
@@ -175,6 +197,8 @@ public sealed class AgentTools(AgentContext context)
 
         var result = PlanPolicy.Evaluate(context, actions);
         if (result.Projection is not { } projection) return Error(result.Error!, "Perbaiki atau ganti aksi itu, lalu ajukan lagi.");
+        if (UselessActions(actions) is { Length: > 0 } useless)
+            return Error($"Aksi ini berpengaruh Rp0 terhadap kas target: {useless}.", RemoveUseless);
         return projection.TargetMet
             ? Accept(actions, projection, explanation, infeasible: false)
             : Error($"Rencana belum lolos: kas target {projection.AtTarget.Cash}, batas minimum {projection.MinimumCash}.",
