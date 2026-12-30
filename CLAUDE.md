@@ -34,7 +34,9 @@ Panitia **sudah menjawab**, disampaikan tim pada 30 Desember 2026:
 Untuk AI, artinya:
 
 - Boleh mengerjakan fitur pendukung, test, tampilan, dan dokumentasi atas permintaan tim.
-- Jangan mengubah logika inti: `CashEngine`, `ApprovalService`, `ActionContent`, `AgentRepository`, dan isi `Services/Agent`. Jika perubahan di sana diperlukan, berhenti dan jelaskan ke tim.
+- Logika inti adalah `CashEngine`, `ApprovalService`, `ActionContent`, `AgentRepository`, dan isi `Services/Agent`.
+- Di branch `ai/`, logika inti boleh diubah sebagai prototipe. Prototipe itu tidak boleh masuk `main` sebelum ada izin panitia atau ditulis tim.
+- Di branch lain, jangan mengubah logika inti. Jika perubahan di sana diperlukan, berhenti dan jelaskan ke tim.
 
 ## Aturan lomba yang mengikat
 
