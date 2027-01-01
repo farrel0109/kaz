@@ -12,7 +12,7 @@ namespace KaZ.Api.Controllers;
 /// <summary>Membuat usaha nyata, masuk dengan kode akses, mengubah target, dan menghapus usaha sendiri.</summary>
 [ApiController]
 [Route("api/business")]
-public class BusinessController(BusinessService service, GoalService goals, FailedLoginLimit failedLogins, IOptions<BusinessOptions> options) : ControllerBase
+public class BusinessController(BusinessService service, GoalService goals, FailedLoginLimit failedLogins, IOptions<BusinessOptions> options) : ResultController
 {
     [HttpGet("options")]
     [AllowAnonymous]
@@ -21,11 +21,8 @@ public class BusinessController(BusinessService service, GoalService goals, Fail
     [HttpPost]
     [AllowAnonymous]
     [EnableRateLimiting(SessionRateLimit.NewBusinessPolicy)]
-    public async Task<ActionResult<NewBusinessResponse>> Create(CreateBusinessRequest request, CancellationToken cancellationToken)
-    {
-        var result = await service.CreateAsync(request, cancellationToken);
-        return result.Value is { } created ? created : Problem(result.Error, statusCode: result.StatusCode);
-    }
+    public async Task<ActionResult<NewBusinessResponse>> Create(CreateBusinessRequest request, CancellationToken cancellationToken) =>
+        ToResult(await service.CreateAsync(request, cancellationToken));
 
     [HttpPost("session")]
     [AllowAnonymous]
@@ -50,11 +47,8 @@ public class BusinessController(BusinessService service, GoalService goals, Fail
         await goals.GetStatusAsync(cancellationToken) is { } status ? status : NotFound();
 
     [HttpPut("goal")]
-    public async Task<ActionResult<CreatedResponse>> SetGoal(GoalRequest request, CancellationToken cancellationToken)
-    {
-        var result = await goals.SetGoalAsync(request, cancellationToken);
-        return result.Value is { } saved ? saved : Problem(result.Error, statusCode: result.StatusCode);
-    }
+    public async Task<ActionResult<CreatedResponse>> SetGoal(GoalRequest request, CancellationToken cancellationToken) =>
+        ToResult(await goals.SetGoalAsync(request, cancellationToken));
 
     [HttpDelete]
     public async Task<IActionResult> Delete(DeleteBusinessRequest request, CancellationToken cancellationToken)

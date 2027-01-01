@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace KaZ.Api.Controllers;
 
 [ApiController]
-public class AgentController(AgentService service) : ControllerBase
+public class AgentController(AgentService service) : ResultController
 {
     /// <summary>Langsung menjawab dengan run id. Langkahnya dibaca lewat GET api/agent-runs/{id}.</summary>
     [HttpPost("api/agent-runs")]
@@ -34,7 +34,4 @@ public class AgentController(AgentService service) : ControllerBase
 
     private ActionResult<AgentRunStartedResponse> ToStarted(ServiceResult<AgentRunStartedResponse> result) =>
         result.Value is { } started ? AcceptedAtAction(nameof(GetRun), new { id = started.RunId }, started) : ToResult(result);
-
-    private ActionResult<T> ToResult<T>(ServiceResult<T> result) where T : class =>
-        result.Value is { } value ? value : Problem(result.Error, statusCode: result.StatusCode);
 }

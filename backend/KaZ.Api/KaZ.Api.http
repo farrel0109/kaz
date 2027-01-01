@@ -1,6 +1,0 @@
-@KaZ.Api_HostAddress = http://localhost:5142
-
-GET {{KaZ.Api_HostAddress}}/weatherforecast/
-Accept: application/json
-
-###

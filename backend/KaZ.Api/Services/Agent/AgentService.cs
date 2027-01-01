@@ -31,9 +31,6 @@ public class AgentService(
     private const string DailyLimit = "Batas pemakaian agen untuk hari ini sudah habis. Coba lagi besok.";
     private const string AlreadyExecuted = "Rencana untuk target ini sudah dijalankan.";
     private const string StillOnTrack = "Rencana sudah dijalankan dan targetnya masih tercapai, jadi tidak perlu rencana baru.";
-    private const string Crashed = "Agen berhenti karena kesalahan di server. Silakan coba lagi.";
-
-    private sealed record StoppedOutput(string Message, bool CanRetry);
 
     /// <summary>Mencatat run baru dan langsung kembali. Agennya dijalankan oleh AgentWorker.</summary>
     public async Task<ServiceResult<AgentRunStartedResponse>> StartAsync(
@@ -284,7 +281,7 @@ public class AgentService(
         var plans = await repository.GetPlansAsync(context?.Cash.Goal.Id, cancellationToken);
         var actions = (await repository.GetActionsAsync(cancellationToken)).ToLookup(a => a.PlanId);
         var messages = await repository.GetMessagesAsync(cancellationToken);
-        return plans.ConvertAll(p => ToResponse(p, actions[p.Id], context, messages));
+        return plans.ConvertAll(p => AgentResponses.OfPlan(p, actions[p.Id], context, messages));
     }
 
     public async Task<AgentRunResponse?> GetRunAsync(Guid runId, CancellationToken cancellationToken)
@@ -292,27 +289,7 @@ public class AgentService(
         if (await repository.FindRunAsync(runId, cancellationToken) is not { } run) return null;
         var steps = await repository.GetStepsAsync(runId, cancellationToken);
         var context = await repository.GetContextAsync(cancellationToken);
-        var codes = context is null ? null : new CodeNames(context);
-
-        var stopped = steps.LastOrDefault(s => s.ToolName == StoppedStep) is { } last
-            ? JsonSerializer.Deserialize<StoppedOutput>(last.Output)
-            : null;
-        // Run yang gagal tanpa langkah penutup berarti prosesnya terputus.
-        if (run.Status == AgentRunStatus.Failed) stopped ??= new StoppedOutput(Crashed, CanRetry: true);
-
-        return new AgentRunResponse(
-            run.Id, run.Trigger, run.Status, stopped?.Message, stopped?.CanRetry ?? false,
-            run.StartedAt, run.FinishedAt, steps.Sum(s => s.TokenCount),
-            steps.ConvertAll(s => ToResponse(s, codes)));
-    }
-
-    private static AgentStepResponse ToResponse(AgentStep step, CodeNames? codes)
-    {
-        var input = JsonSerializer.Deserialize<JsonElement>(step.Input);
-        var output = JsonSerializer.Deserialize<JsonElement>(step.Output);
-        return new AgentStepResponse(
-            step.StepNo, StepSummary.Of(step.ToolName, input, output, codes),
-            step.ToolName, input, output, step.DurationMs, step.TokenCount, step.Model);
+        return AgentResponses.OfRun(run, steps, context);
     }
 
     private static bool IsStillValid(AgentContext current, PlanDraft draft)
@@ -351,55 +328,5 @@ public class AgentService(
             };
         }).ToList();
         return (plan, actions);
-    }
-
-    private static PlanResponse ToResponse(Plan plan, IEnumerable<PlanAction> actions, AgentContext? context, IReadOnlyDictionary<Guid, string> messages)
-    {
-        var rows = actions.Select(a => (Action: a, Payload: ActionContent.ReadPayload(a))).ToList();
-        var proposed = rows.ConvertAll(r => ActionContent.ToProposed(r.Action));
-        // Aksi yang ditolak tidak akan berjalan, jadi tidak ikut dihitung.
-        var kept = proposed.Where((_, i) => rows[i].Action.Status != PlanActionStatus.Rejected).ToList();
-        // Dihitung dari data terbaru. Null jika rencana lama sudah tidak bisa dijalankan pada data sekarang.
-        var isInfeasible = plan.Status == PlanStatus.Infeasible;
-        var isExecuted = plan.Status == PlanStatus.Executed;
-        var projection = context is null ? null
-            : isInfeasible ? PlanPolicy.BestCase(context)
-            // Rencana yang sudah berjalan dihitung dari kabar terbaru, misalnya janji bayar yang mundur.
-            : isExecuted ? PlanPolicy.Simulate(context, []).Projection
-            : PlanPolicy.Simulate(context, kept).Projection;
-        var ownTargets = proposed.Select(a => a.TargetId).ToHashSet();
-        var others = context?.Sent.Where(s => !ownTargets.Contains(s.TargetId)).ToList();
-
-        return new PlanResponse(
-            plan.Id, plan.Version, plan.Status, plan.ProjectedCash, plan.Explanation,
-            projection is null ? null : CashSummary.Of(projection, isInfeasible),
-            others is { Count: > 0 } ? CashEngine.Simulate(context!.Cash, others).Projection?.AtTarget.Cash : null,
-            rows.Select((r, i) =>
-            {
-                var po = context?.Cash.PurchaseOrders.FirstOrDefault(p => p.Id == r.Action.TargetId);
-                var content = context is null || plan.Status != PlanStatus.Proposed ? null : ActionContent.Of(context, proposed[i]);
-                var promised = isExecuted ? context?.Cash.Invoices.FirstOrDefault(i => i.Id == r.Action.TargetId)?.PromisedDate : null;
-                var isExpected = isExecuted && context?.SentIds.Contains(r.Action.Id) == true;
-                // Kabar terbaru menggantikan perkiraan lama: janji pelanggan, pembayaran sebagian, dan jawaban supplier.
-                var (cashImpact, certainty) = !isExecuted || context is null ? (r.Action.CashImpact, r.Action.Certainty)
-                    : isExpected ? PlanPolicy.Impact(context, context.Sent.Single(s => s.TargetId == r.Action.TargetId))
-                    : (0m, r.Action.SupplierAnswer == SupplierAnswer.Agreed ? CashCertainty.Certain : r.Action.Certainty);
-                var date = r.Action.AgreedDate ?? promised ?? r.Payload.Date;
-                return new PlanActionResponse(
-                    r.Action.Id, r.Action.ActionType, r.Action.TargetId, TargetName(r.Action, context), date,
-                    cashImpact, certainty, r.Action.Status, r.Payload.Reason ?? "", promised,
-                    !isExecuted && projection is { TargetMet: true } && kept.Contains(proposed[i]) && PlanPolicy.IsOptional(context!, kept, proposed[i]),
-                    po?.StockDaysLeftOn(context!.Today), context is null ? null : ActionReasons.StockWarning(context, proposed[i] with { Date = date }),
-                    messages.GetValueOrDefault(r.Action.Id) ?? content?.Body, content?.Hash, r.Action.SupplierAnswer, isExpected);
-            }).ToList());
-    }
-
-    private static string TargetName(PlanAction action, AgentContext? context)
-    {
-        var invoice = context?.Cash.Invoices.FirstOrDefault(i => i.Id == action.TargetId);
-        var po = context?.Cash.PurchaseOrders.FirstOrDefault(p => p.Id == action.TargetId);
-        return context?.Customers.FirstOrDefault(c => c.Id == invoice?.CustomerId)?.Name
-            ?? context?.Suppliers.FirstOrDefault(s => s.Id == po?.SupplierId)?.Name
-            ?? "";
     }
 }
