@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using KaZ.Api.Models;
 using KaZ.Api.Services.Agent;
 
@@ -8,12 +9,15 @@ namespace KaZ.Api.Contracts;
 /// <param name="Message">Pesan yang akan dikirim, atau yang sudah masuk kotak uji jika aksinya sudah dijalankan.</param>
 /// <param name="ContentHash">Dikirim balik saat menyetujui. Null jika aksi tidak bisa disetujui.</param>
 /// <param name="PromisedDate">Janji pelanggan yang sudah dikonfirmasi pemilik setelah pesannya dikirim.</param>
+/// <param name="Date">Tanggal terbaru: yang disepakati supplier, yang dijanjikan pelanggan, atau yang direncanakan.</param>
+/// <param name="SupplierAnswer">Jawaban supplier yang dicatat pemilik. Null jika belum ada.</param>
+/// <param name="IsExpected">Aksinya sudah dijalankan dan masih dihitung di kas.</param>
 /// <param name="StockWarning">Hanya untuk PO barang terlaris yang disentuh rencana.</param>
 public record PlanActionResponse(
     Guid Id, PlanActionType Type, Guid TargetId, string TargetName, DateOnly Date,
     decimal CashImpact, CashCertainty Certainty, PlanActionStatus Status,
     string Reason, DateOnly? PromisedDate, bool IsOptional, int? StockDaysLeft, string? StockWarning,
-    string? Message, string? ContentHash);
+    string? Message, string? ContentHash, SupplierAnswer? SupplierAnswer, bool IsExpected);
 
 /// <summary>Keadaan kas satu proyeksi. Semua kalimatnya dibuat kode.</summary>
 public record CashSummaryResponse(
@@ -65,6 +69,11 @@ public record CustomerReplyRequest([Required, StringLength(1000)] string Text);
 
 /// <summary>Usulan tanggal janji. PromisedDate null berarti pemilik harus mengisinya sendiri.</summary>
 public record ReplyProposalResponse(Guid Id, DateOnly? PromisedDate, bool FromLlm);
+
+/// <param name="Date">Tanggal bayar yang disepakati. Untuk bayar separuh, ini tanggal sisanya.</param>
+public record SupplierAgreedRequest([property: JsonRequired] DateOnly Date);
+
+public record SupplierAnswerResponse(Guid ActionId, SupplierAnswer Answer, DateOnly? AgreedDate);
 
 public record ConfirmPromiseRequest
 {

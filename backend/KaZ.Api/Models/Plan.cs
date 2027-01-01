@@ -38,6 +38,12 @@ public enum PlanActionStatus
     [JsonStringEnumMemberName("FAILED")] Failed
 }
 
+public enum SupplierAnswer
+{
+    Agreed,
+    Refused
+}
+
 public class PlanAction : IBusinessOwned
 {
     public Guid Id { get; set; }
@@ -56,4 +62,10 @@ public class PlanAction : IBusinessOwned
     public required string Payload { get; set; }
     public PlanActionStatus Status { get; set; }
     public required string IdempotencyKey { get; set; }
+
+    /// <summary>Hanya untuk aksi PO yang sudah dijalankan. Null selama supplier belum menjawab.</summary>
+    public SupplierAnswer? SupplierAnswer { get; set; }
+
+    /// <summary>Tanggal yang disepakati. Hanya diisi jika supplier setuju.</summary>
+    public DateOnly? AgreedDate { get; set; }
 }

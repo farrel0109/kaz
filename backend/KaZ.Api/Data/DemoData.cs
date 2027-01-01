@@ -22,8 +22,8 @@ public static class DemoData
             new Invoice { Id = Guid.NewGuid(), BusinessId = businessId, CustomerId = tokoX.Id, Amount = 7_000_000m, DueDate = January(5) },
             new Invoice { Id = Guid.NewGuid(), BusinessId = businessId, CustomerId = tokoY.Id, Amount = 5_000_000m, DueDate = January(3) },
 
-            new PurchaseOrder { Id = Guid.NewGuid(), BusinessId = businessId, SupplierId = supplierA.Id, Amount = 12_000_000m, PayDate = January(20), StockDaysLeft = 5, IsBestSeller = true },
-            new PurchaseOrder { Id = Guid.NewGuid(), BusinessId = businessId, SupplierId = supplierB.Id, Amount = 6_000_000m, PayDate = January(22), StockDaysLeft = 45, IsBestSeller = false },
+            new PurchaseOrder { Id = Guid.NewGuid(), BusinessId = businessId, SupplierId = supplierA.Id, Amount = 12_000_000m, PayDate = January(20), StockDaysLeft = 5, StockCountedOn = January(10), IsBestSeller = true },
+            new PurchaseOrder { Id = Guid.NewGuid(), BusinessId = businessId, SupplierId = supplierB.Id, Amount = 6_000_000m, PayDate = January(22), StockDaysLeft = 45, StockCountedOn = January(10), IsBestSeller = false },
 
             // Invoice dan PO sengaja tidak ada di sini, supaya tidak terhitung dua kali.
             Cash(businessId, 10, 20_000_000m, CashDirection.In, "Saldo awal", isForecast: false, CashCertainty.Certain),

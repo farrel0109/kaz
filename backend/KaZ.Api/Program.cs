@@ -29,9 +29,12 @@ builder.Services.AddScoped<DataEntryRepository>();
 builder.Services.AddScoped<DataEntryService>();
 builder.Services.AddScoped<PaymentRepository>();
 builder.Services.AddScoped<PaymentService>();
+builder.Services.AddScoped<SupplierAnswerRepository>();
+builder.Services.AddScoped<SupplierAnswerService>();
 builder.Services.AddAgent();
 builder.Services.AddHostedService<AgentWorker>();
 builder.Services.AddHostedService<RecheckWorker>();
+builder.Services.AddHostedService<MorningCheckWorker>();
 builder.Services.AddScoped<BusinessRepository>();
 builder.Services.AddHostedService<DemoCleanupWorker>();
 builder.Services.AddOptions<DemoOptions>().BindConfiguration("Demo")

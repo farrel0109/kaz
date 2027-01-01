@@ -16,7 +16,7 @@ public class DataEntryService(
             today => InputRules.Amount(request.Amount) ?? InputRules.Date(request.DueDate, today, "Jatuh tempo")
                 ?? PartyError(request.CustomerId is not null, request.NewCustomer is not null, request.NewCustomer?.Name, "pelanggan")
                 ?? InputRules.Days(request.NewCustomer?.AvgDaysLate ?? 0, "Rata-rata telat bayar"),
-            async businessId =>
+            async (businessId, _) =>
             {
                 var customerId = request.CustomerId ?? Guid.NewGuid();
                 if (request.NewCustomer is { } customer)
@@ -40,7 +40,7 @@ public class DataEntryService(
             today => InputRules.Amount(request.Amount) ?? InputRules.Date(request.PayDate, today, "Tanggal bayar")
                 ?? PartyError(request.SupplierId is not null, request.NewSupplier is not null, request.NewSupplier?.Name, "supplier")
                 ?? InputRules.Days(request.StockDaysLeft, "Sisa hari stok"),
-            async businessId =>
+            async (businessId, today) =>
             {
                 var supplierId = request.SupplierId ?? Guid.NewGuid();
                 if (request.NewSupplier is { } supplier)
@@ -57,7 +57,7 @@ public class DataEntryService(
                 var po = new PurchaseOrder
                 {
                     Id = Guid.NewGuid(), BusinessId = businessId, SupplierId = supplierId, Amount = request.Amount, PayDate = request.PayDate,
-                    StockDaysLeft = request.StockDaysLeft, IsBestSeller = request.IsBestSeller, IsShipped = request.IsShipped
+                    StockDaysLeft = request.StockDaysLeft, StockCountedOn = today, IsBestSeller = request.IsBestSeller, IsShipped = request.IsShipped
                 };
                 repository.Add(po);
                 return (po.Id, null);
@@ -71,7 +71,7 @@ public class DataEntryService(
                 ?? InputRules.Text(request.Category, "Kategori")
                 ?? (!Enum.IsDefined(request.Direction) || !Enum.IsDefined(request.Certainty) ? "Jenis kas atau kepastiannya tidak dikenal." : null)
                 ?? (request is { Direction: CashDirection.Out, Certainty: not CashCertainty.Certain } ? "Kas keluar selalu dihitung pasti." : null),
-            businessId =>
+            (businessId, _) =>
             {
                 var entry = new CashEntry
                 {
@@ -83,7 +83,7 @@ public class DataEntryService(
             }, cancellationToken);
 
     private async Task<ServiceResult<CreatedResponse>> AddAsync(
-        DataChange change, Func<DateOnly, string?> validate, Func<Guid, Task<(Guid Id, string? Error)>> add, CancellationToken cancellationToken)
+        DataChange change, Func<DateOnly, string?> validate, Func<Guid, DateOnly, Task<(Guid Id, string? Error)>> add, CancellationToken cancellationToken)
     {
         if (await cashData.GetTodayAsync(cancellationToken) is not { } today)
             return ServiceResult<CreatedResponse>.Conflict(AgentService.NoContext);
@@ -96,7 +96,7 @@ public class DataEntryService(
             ? (demo.Value.RowsPerSession, $"Sesi demo ini sudah berisi {demo.Value.RowsPerSession} data tambahan. Keluar, lalu mulai sesi baru.")
             : (real.Value.RowsPerBusiness, $"Usaha ini sudah berisi {real.Value.RowsPerBusiness} invoice, PO, dan perkiraan kas. Itu batasnya.");
         if (await repository.CountAddedAsync(business.IsDemo, cancellationToken) >= limit) return ServiceResult<CreatedResponse>.TooMany(full);
-        var (id, addError) = await add(business.Id);
+        var (id, addError) = await add(business.Id, today);
         if (addError is not null) return ServiceResult<CreatedResponse>.Invalid(addError);
         await repository.SaveAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

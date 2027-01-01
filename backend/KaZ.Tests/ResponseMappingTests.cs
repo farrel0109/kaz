@@ -17,14 +17,15 @@ public class ResponseMappingTests
     }
 
     [Theory]
-    [InlineData(false, PurchaseOrderStatus.Open, true)]
-    [InlineData(true, PurchaseOrderStatus.Open, false)]
-    [InlineData(false, PurchaseOrderStatus.Paid, false)]
+    [InlineData(false, PurchaseOrderStatus.Open, false, true)]
+    [InlineData(true, PurchaseOrderStatus.Open, false, false)]
+    [InlineData(false, PurchaseOrderStatus.Paid, false, false)]
+    [InlineData(false, PurchaseOrderStatus.Open, true, false)]
     public void Po_hanya_bisa_ditunda_jika_belum_dikirim_dan_belum_dibayar(
-        bool isShipped, PurchaseOrderStatus status, bool expected)
+        bool isShipped, PurchaseOrderStatus status, bool isAgreed, bool expected)
     {
         var response = PurchaseOrderService.ToResponse(
-            new PurchaseOrderWithSupplier(new PurchaseOrder { IsShipped = isShipped, Status = status }, "Supplier A", IsPartialPaymentPlanned: false));
+            new PurchaseOrderWithSupplier(new PurchaseOrder { IsShipped = isShipped, Status = status, IsScheduleAgreed = isAgreed }, "Supplier A", Request: null), null);
 
         Assert.Equal(expected, response.CanPostpone);
     }

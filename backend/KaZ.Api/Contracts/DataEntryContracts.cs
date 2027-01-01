@@ -25,5 +25,10 @@ public record AddCashForecastRequest(
 
 public record CreatedResponse(Guid Id);
 
+/// <param name="Amount">Yang dibayar sekarang, sama dengan atau kurang dari sisanya.</param>
+/// <param name="RemainingAmount">Sisa yang dilihat pemilik saat mengisi. Jika sudah berubah, permintaannya ditolak, jadi klik kedua tidak dicatat.</param>
+public record PaymentRequest([property: JsonRequired] decimal Amount, [property: JsonRequired] decimal RemainingAmount);
+
 /// <param name="Amount">Kas nyata yang dicatat, selalu positif.</param>
-public record PaymentResponse(Guid Id, decimal Amount, DateOnly PaidOn);
+/// <param name="RemainingAmount">Sisa setelah pembayaran ini. 0 berarti lunas.</param>
+public record PaymentResponse(Guid Id, decimal Amount, decimal RemainingAmount, DateOnly PaidOn);

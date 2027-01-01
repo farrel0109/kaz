@@ -16,4 +16,6 @@ public class Invoice : IBusinessOwned
     public DateOnly DueDate { get; set; }
     public DateOnly? PromisedDate { get; set; }
     public InvoiceStatus Status { get; set; }
+
+    public decimal RemainingAmount => Amount - PaidAmount;
 }

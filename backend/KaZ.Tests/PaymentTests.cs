@@ -15,6 +15,8 @@ public class PaymentTests
     private const decimal TokoX = 7_000_000m, PoA = 12_000_000m, PoB = 6_000_000m;
     private static readonly DateOnly Jan10 = new(2027, 1, 10);
 
+    private static PaymentRequest Full(decimal remaining) => new(remaining, remaining);
+
     private static async Task<T> UseAsync<T>(Guid business, Func<AppDbContext, Task<T>> work)
     {
         await using var db = TestDatabase.Create(business);
@@ -43,7 +45,7 @@ public class PaymentTests
         var id = await InvoiceAsync(business, TokoX);
         var before = (await SimulateAsync(business)).Projection!;
 
-        var paid = (await PayAsync(business, s => s.PayInvoiceAsync(id, default))).Value!;
+        var paid = (await PayAsync(business, s => s.PayInvoiceAsync(id, Full(TokoX), default))).Value!;
 
         Assert.Equal((TokoX, Jan10), (paid.Amount, paid.PaidOn));
         var after = (await SimulateAsync(business)).Projection!;
@@ -65,7 +67,7 @@ public class PaymentTests
     {
         var business = await TestDatabase.CreateBusinessAsync();
 
-        var paid = (await PayAsync(business, async s => await s.PayPurchaseOrderAsync(await PoAsync(business, PoA), default))).Value!;
+        var paid = (await PayAsync(business, async s => await s.PayPurchaseOrderAsync(await PoAsync(business, PoA), Full(PoA), default))).Value!;
 
         Assert.Equal((PoA, Jan10), (paid.Amount, paid.PaidOn));
         var after = (await SimulateAsync(business)).Projection!;
@@ -81,7 +83,7 @@ public class PaymentTests
         var business = await TestDatabase.CreateBusinessAsync(rows => rows.OfType<Invoice>().Single(i => i.Amount == TokoX).PaidAmount = alreadyPaid);
         var id = await InvoiceAsync(business, TokoX);
 
-        Assert.Equal(TokoX - alreadyPaid, (await PayAsync(business, s => s.PayInvoiceAsync(id, default))).Value!.Amount);
+        Assert.Equal(TokoX - alreadyPaid, (await PayAsync(business, s => s.PayInvoiceAsync(id, Full(TokoX - alreadyPaid), default))).Value!.Amount);
 
         var entries = await ActualAsync(business);
         Assert.Equal(expectedEntries, entries.Count);
@@ -96,7 +98,7 @@ public class PaymentTests
         var business = await TestDatabase.CreateBusinessAsync();
         var id = isInvoice ? await InvoiceAsync(business, TokoX) : await PoAsync(business, PoA);
         Task<ServiceResult<PaymentResponse>> Click() =>
-            PayAsync(business, s => isInvoice ? s.PayInvoiceAsync(id, default) : s.PayPurchaseOrderAsync(id, default));
+            PayAsync(business, s => isInvoice ? s.PayInvoiceAsync(id, Full(TokoX), default) : s.PayPurchaseOrderAsync(id, Full(PoA), default));
 
         var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Click()));
 
@@ -114,8 +116,8 @@ public class PaymentTests
         var invoice = await InvoiceAsync(business, TokoX);
         var po = await PoAsync(business, PoA);
 
-        Assert.Equal(404, (await PayAsync(other, s => s.PayInvoiceAsync(invoice, default))).StatusCode);
-        Assert.Equal(404, (await PayAsync(other, s => s.PayPurchaseOrderAsync(po, default))).StatusCode);
+        Assert.Equal(404, (await PayAsync(other, s => s.PayInvoiceAsync(invoice, Full(TokoX), default))).StatusCode);
+        Assert.Equal(404, (await PayAsync(other, s => s.PayPurchaseOrderAsync(po, Full(PoA), default))).StatusCode);
 
         Assert.Empty(await ActualAsync(other));
         Assert.Empty(await ActualAsync(business));
@@ -135,13 +137,13 @@ public class PaymentTests
             return true;
         });
 
-        Assert.Null((await PayAsync(business, async s => await s.PayInvoiceAsync(await InvoiceAsync(business, TokoX), default))).Error);
+        Assert.Null((await PayAsync(business, async s => await s.PayInvoiceAsync(await InvoiceAsync(business, TokoX), Full(TokoX), default))).Error);
 
         var updated = await LatestPlanAsync(business);
         // Rencana 2 tetap Rp1.000.000: perkiraan bayar Toko X diganti kas nyata, bukan ditambah.
         Assert.Equal((PlanStatus.Executed, 1_000_000m), (updated.Status, updated.Cash!.AtTarget));
 
-        Assert.Null((await PayAsync(business, async s => await s.PayPurchaseOrderAsync(await PoAsync(business, PoB), default))).Error);
+        Assert.Null((await PayAsync(business, async s => await s.PayPurchaseOrderAsync(await PoAsync(business, PoB), Full(PoB), default))).Error);
         // PO B ternyata dibayar sekarang, jadi penundaannya batal dan target meleset.
         Assert.Equal(-5_000_000m, (await LatestPlanAsync(business)).Cash!.AtTarget);
     }
@@ -157,36 +159,38 @@ public class PaymentTests
             return true;
         });
 
-        Assert.Null((await PayAsync(business, async s => await s.PayInvoiceAsync(await InvoiceAsync(business, TokoX), default))).Error);
+        Assert.Null((await PayAsync(business, async s => await s.PayInvoiceAsync(await InvoiceAsync(business, TokoX), Full(TokoX), default))).Error);
 
         Assert.Equal(409, (await UseAsync(business, db => Approvals(db).ExecuteAsync(plan.Id, default))).StatusCode);
         Assert.Equal(0, await UseAsync(business, db => db.OutboundMessages.CountAsync()));
     }
 
     [DatabaseFact]
-    public async Task Po_yang_direncanakan_dibayar_separuh_tidak_bisa_dicatat_lunas()
+    public async Task Po_yang_direncanakan_dibayar_separuh_bisa_dibayar_bertahap_sampai_lunas()
     {
         var business = await TestDatabase.CreateBusinessAsync();
         var poA = await PoAsync(business, PoA);
         var plan = await ProposeAsync(business, HalfPoA);
-        // Sebelum dijalankan, rencana belum mengikat apa pun.
-        Assert.DoesNotContain(await PurchaseOrdersAsync(business), p => p.IsPartialPaymentPlanned);
         await ApproveAllAsync(business, plan);
         Assert.Null((await UseAsync(business, db => Approvals(db).ExecuteAsync(plan.Id, default))).Error);
+        Assert.Equal(1_000_000m, (await LatestPlanAsync(business)).Cash!.AtTarget);
 
-        var result = await PayAsync(business, s => s.PayPurchaseOrderAsync(poA, default));
+        var first = (await PayAsync(business, s => s.PayPurchaseOrderAsync(poA, new(6_000_000m, PoA), default))).Value!;
 
-        Assert.Equal((409, PaymentService.PartialPaymentPlanned), (result.StatusCode, result.Error));
-        Assert.Empty(await ActualAsync(business));
-        var rows = await PurchaseOrdersAsync(business);
-        Assert.Equal((true, PurchaseOrderStatus.Open), rows.Where(p => p.Id == poA).Select(p => (p.IsPartialPaymentPlanned, p.Status)).Single());
-        // PO lain tidak ikut terkunci, dan sesi lain tidak bisa mengetahui PO ini ada.
-        Assert.Null((await PayAsync(business, async s => await s.PayPurchaseOrderAsync(await PoAsync(business, PoB), default))).Error);
-        Assert.Equal(404, (await PayAsync(await TestDatabase.CreateBusinessAsync(), s => s.PayPurchaseOrderAsync(poA, default))).StatusCode);
+        Assert.Equal((6_000_000m, 6_000_000m), (first.Amount, first.RemainingAmount));
+        // Separuh yang dibayar menutup bagian pertama. Sisanya tetap mundur, bukan dibagi dua lagi.
+        var half = await LatestPlanAsync(business);
+        Assert.Equal((1_000_000m, 6_000_000m), (half.Cash!.AtTarget, half.Actions.Single(a => a.TargetId == poA).CashImpact));
+        Assert.Null((await PayAsync(business, s => s.PayPurchaseOrderAsync(poA, Full(6_000_000m), default))).Error);
+
+        Assert.Equal([6_000_000m, 6_000_000m], (await ActualAsync(business)).Select(e => e.Amount));
+        Assert.Equal((PurchaseOrderStatus.Paid, PoA, 0m),
+            (await PurchaseOrdersAsync(business)).Where(p => p.Id == poA).Select(p => (p.Status, p.PaidAmount, p.RemainingAmount)).Single());
+        Assert.Equal(-5_000_000m, (await LatestPlanAsync(business)).Cash!.AtTarget);
     }
 
     [DatabaseFact]
-    public async Task Bayar_penuh_dan_jalankan_bayar_separuh_bersamaan_hanya_satu_yang_berhasil()
+    public async Task Bayar_penuh_dan_jalankan_bayar_separuh_bersamaan_tidak_mengirim_pesan_untuk_po_lunas()
     {
         var business = await TestDatabase.CreateBusinessAsync();
         var poA = await PoAsync(business, PoA);
@@ -194,15 +198,73 @@ public class PaymentTests
         await ApproveAllAsync(business, plan);
 
         var execute = UseAsync(business, async db => (await Approvals(db).ExecuteAsync(plan.Id, default)).Error);
-        var pay = PayAsync(business, s => s.PayPurchaseOrderAsync(poA, default));
+        var pay = PayAsync(business, s => s.PayPurchaseOrderAsync(poA, Full(PoA), default));
 
-        Assert.Single([await execute, (await pay).Error], error => error is null);
+        Assert.Null((await pay).Error);
+        // Jika pembayaran lebih dulu, eksekusinya ditolak. Jika pesannya lebih dulu, pembayarannya tetap sah.
+        Assert.Equal(await execute is null ? 2 : 0, await UseAsync(business, db => db.OutboundMessages.CountAsync()));
+        Assert.Equal(PoA, Assert.Single(await ActualAsync(business)).Amount);
+    }
+
+    [DatabaseFact]
+    public async Task Invoice_dibayar_sebagian_menambah_kas_nyata_dan_sisanya_tetap_ditagih()
+    {
+        var business = await TestDatabase.CreateBusinessAsync();
+        var id = await InvoiceAsync(business, TokoX);
+        var collect = new ProposedAction { Type = PlanActionType.CollectInvoice, TargetId = id, Date = new(2027, 1, 24) };
+        var before = (await SimulateAsync(business, collect)).Projection!;
+
+        var paid = (await PayAsync(business, s => s.PayInvoiceAsync(id, new(2_500_000m, TokoX), default))).Value!;
+
+        Assert.Equal((2_500_000m, 4_500_000m), (paid.Amount, paid.RemainingAmount));
+        var after = (await SimulateAsync(business, collect)).Projection!;
+        Assert.Equal(before.Days[0].Cash + 2_500_000m, after.Days[0].Cash);
+        Assert.Equal(before.AtTarget.Cash, after.AtTarget.Cash);
+        Assert.Equal(before.AtTarget.CertainCash + 2_500_000m, after.AtTarget.CertainCash);
+        var invoice = await UseAsync(business, db => db.Invoices.SingleAsync(i => i.Id == id));
+        Assert.Equal((InvoiceStatus.Open, 2_500_000m), (invoice.Status, invoice.PaidAmount));
+        Assert.Equal("Pembayaran sebagian piutang", Assert.Single(await ActualAsync(business)).Category);
+    }
+
+    [DatabaseTheory]
+    [InlineData(0, 7_000_000, 400)]
+    [InlineData(-1, 7_000_000, 400)]
+    [InlineData(1.5, 7_000_000, 400)]
+    [InlineData(7_000_001, 7_000_000, 400)]
+    [InlineData(1_000_000, 6_000_000, 409)]
+    [InlineData(9_000_000, 9_000_000, 409)]
+    public async Task Pembayaran_yang_tidak_cocok_ditolak_tanpa_mengubah_kas(double amount, double remaining, int status)
+    {
+        var business = await TestDatabase.CreateBusinessAsync();
+        var id = await InvoiceAsync(business, TokoX);
+
+        Assert.Equal(status, (await PayAsync(business, s => s.PayInvoiceAsync(id, new((decimal)amount, (decimal)remaining), default))).StatusCode);
+
+        Assert.Empty(await ActualAsync(business));
+        Assert.Equal(0m, await UseAsync(business, db => db.Invoices.Where(i => i.Id == id).Select(i => i.PaidAmount).SingleAsync()));
+    }
+
+    [DatabaseTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Klik_bersamaan_untuk_bayar_sebagian_hanya_mencatat_sekali(bool isInvoice)
+    {
+        var business = await TestDatabase.CreateBusinessAsync();
+        var id = isInvoice ? await InvoiceAsync(business, TokoX) : await PoAsync(business, PoA);
+        var request = new PaymentRequest(1_000_000m, isInvoice ? TokoX : PoA);
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ =>
+            PayAsync(business, s => isInvoice ? s.PayInvoiceAsync(id, request, default) : s.PayPurchaseOrderAsync(id, request, default))));
+
+        Assert.Single(results, r => r.Error is null);
+        Assert.All(results.Where(r => r.Error is not null), r => Assert.Equal(409, r.StatusCode));
+        Assert.Equal(1_000_000m, Assert.Single(await ActualAsync(business)).Amount);
     }
 
     private static readonly Func<IReadOnlyList<LlmMessage>, LlmResponse> HalfPoA = Submit(("COLLECT_INVOICE", 7, "2027-01-24"), ("PARTIAL_PAY_PO", 12, "2027-01-26"));
 
     private static Task<List<PurchaseOrderResponse>> PurchaseOrdersAsync(Guid business) =>
-        UseAsync(business, db => new PurchaseOrderService(new PurchaseOrderRepository(db)).GetAllAsync(default));
+        UseAsync(business, db => new PurchaseOrderService(new PurchaseOrderRepository(db), new CashDataRepository(db, TimeProvider.System)).GetAllAsync(default));
 
     private static Task<bool> ApproveAllAsync(Guid business, PlanResponse plan) => UseAsync(business, async db =>
     {

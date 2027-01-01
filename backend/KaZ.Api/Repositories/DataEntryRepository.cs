@@ -21,6 +21,9 @@ public class DataEntryRepository(AppDbContext db)
         return await db.Businesses.AsNoTracking().SingleOrDefaultAsync(cancellationToken);
     }
 
+    public Task MarkOpenedAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
+        db.Businesses.ExecuteUpdateAsync(s => s.SetProperty(b => b.LastOpenedAt, now), cancellationToken);
+
     /// <summary>
     /// Invoice, PO, dan perkiraan kas yang ditambahkan pemilik. Di demo, kas dari pembayaran tidak memakai jatah.
     /// Di usaha nyata, kas nyata ikut dihitung, karena perkiraan bisa diubah menjadi kas nyata.

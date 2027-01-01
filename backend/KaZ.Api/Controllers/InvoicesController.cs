@@ -16,10 +16,10 @@ public class InvoicesController(InvoiceService service, DataEntryService entries
     public async Task<ActionResult<CreatedResponse>> Add(AddInvoiceRequest request, CancellationToken cancellationToken) =>
         ToResult(await entries.AddInvoiceAsync(request, cancellationToken));
 
-    /// <summary>Mencatat pelunasan sebagai kas masuk nyata. Permintaan yang diulang dijawab 409.</summary>
+    /// <summary>Mencatat pembayaran penuh atau sebagian sebagai kas masuk nyata. Permintaan yang diulang dijawab 409.</summary>
     [HttpPost("{id:guid}/paid")]
-    public async Task<ActionResult<PaymentResponse>> MarkPaid(Guid id, CancellationToken cancellationToken) =>
-        ToResult(await payments.PayInvoiceAsync(id, cancellationToken));
+    public async Task<ActionResult<PaymentResponse>> MarkPaid(Guid id, PaymentRequest request, CancellationToken cancellationToken) =>
+        ToResult(await payments.PayInvoiceAsync(id, request, cancellationToken));
 
     private ActionResult<T> ToResult<T>(ServiceResult<T> result) where T : class =>
         result.Value is { } value ? value : Problem(result.Error, statusCode: result.StatusCode);

@@ -33,6 +33,48 @@ public class CashEngineTests
         _poB = _data.PurchaseOrders.Single(p => p.Amount == 6 * Million);
     }
 
+    [Theory]
+    [InlineData(0, 6, 6)]
+    [InlineData(2, 4, 6)]
+    [InlineData(6, 0, 6)]
+    [InlineData(9, 0, 3)]
+    public void Pembayaran_sebagian_menutup_bagian_pertama_lebih_dulu(int paid, int now, int later)
+    {
+        _poA.PaidAmount = paid * Million;
+        Assert.Equal([(_poA.PayDate, (12 - paid) * Million)], CashEngine.ScheduleOf(_poA));
+        _poA.RemainderPayDate = Feb1;
+
+        Assert.Equal([.. now == 0 ? [] : new[] { (_poA.PayDate, now * Million) }, (Feb1, later * Million)], CashEngine.ScheduleOf(_poA));
+    }
+
+    [Fact]
+    public void Sisa_po_yang_dibayar_sebagian_tetap_dihitung_dan_bisa_ditunda()
+    {
+        _poA.PaidAmount = 2 * Million;
+        var without = CashEngine.Simulate(_data, []).Projection!;
+        Assert.Equal(-10 * Million, without.AtTarget.Cash);
+        var postponed = CashEngine.Simulate(_data, [new() { Type = PlanActionType.PostponePo, TargetId = _poA.Id, Date = Feb1 }]).Projection!;
+        // Penundaannya belum disetujui supplier, jadi kas pasti tidak berubah.
+        Assert.Equal((0m, without.AtTarget.CertainCash), (postponed.AtTarget.Cash, postponed.AtTarget.CertainCash));
+    }
+
+    [Fact]
+    public void Jadwal_yang_disepakati_tidak_bisa_diubah_lagi()
+    {
+        _poA.IsScheduleAgreed = true;
+
+        Assert.Contains("disepakati", CashEngine.Simulate(_data, [new() { Type = PlanActionType.PostponePo, TargetId = _poA.Id, Date = Feb1 }]).Error);
+    }
+
+    [Theory]
+    [InlineData(0, 45)]
+    [InlineData(1, 44)]
+    [InlineData(45, 0)]
+    [InlineData(60, 0)]
+    [InlineData(-3, 45)]
+    public void Sisa_stok_berkurang_setiap_hari_sampai_nol(int daysPassed, int expected) =>
+        Assert.Equal(expected, _poB.StockDaysLeftOn(new DateOnly(2027, 1, 10).AddDays(daysPassed)));
+
     [Fact]
     public void Tanpa_tindakan_kas_target_minus_12()
     {

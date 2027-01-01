@@ -182,7 +182,7 @@ public class BusinessTests
             Assert.All(await db.CashEntries.ToListAsync(), e => Assert.Equal(mine, e.BusinessId));
             Assert.Equal(mine, (await db.Businesses.SingleAsync()).Id);
             Assert.False(await db.Invoices.AnyAsync(i => i.Id == invoice.Id));
-            Assert.Equal(404, (await TestDatabase.Payments(db, mine).PayInvoiceAsync(invoice.Id, default)).StatusCode);
+            Assert.Equal(404, (await TestDatabase.Payments(db, mine).PayInvoiceAsync(invoice.Id, new(invoice.Amount, invoice.Amount), default)).StatusCode);
             Assert.Equal(InvoiceStatus.Open, (await own.Invoices.AsNoTracking().SingleAsync(i => i.Id == invoice.Id)).Status);
         }
     }

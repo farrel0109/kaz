@@ -2,6 +2,7 @@ using KaZ.Api.Contracts;
 using KaZ.Api.Models;
 using KaZ.Api.Repositories;
 using KaZ.Api.Services.Agent;
+using Microsoft.Extensions.Options;
 
 namespace KaZ.Api.Services;
 
@@ -9,7 +10,8 @@ namespace KaZ.Api.Services;
 /// Yang hanya terjadi di usaha nyata karena harinya berjalan: perkiraan kas yang lewat dan target yang selesai.
 /// Hanya lewat permintaan pemilik, agen tidak punya jalan ke sini. Di demo semua perubahan ditolak.
 /// </summary>
-public class GoalService(DataEntryRepository repository, CashDataRepository cashData, TimeProvider clock, RecheckQueue rechecks)
+public class GoalService(
+    DataEntryRepository repository, CashDataRepository cashData, TimeProvider clock, RecheckQueue rechecks, IOptions<BusinessOptions> options)
 {
     private const string NotForDemo = "Ini hanya tersedia untuk usaha Anda sendiri, bukan demo.";
     private const string NotFound = "Perkiraan kas tidak ditemukan atau sudah dijawab.";
@@ -26,7 +28,11 @@ public class GoalService(DataEntryRepository repository, CashDataRepository cash
 
         var past = await repository.GetPastForecastsAsync(day, cancellationToken);
         var goal = await CloseIfOverAsync(past, day, cancellationToken);
+        await repository.MarkOpenedAsync(clock.GetUtcNow(), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        // Usaha yang baru dibuka lagi setelah lama ditinggalkan langsung diperiksa, jadi halaman tahu harus menunggu hasilnya.
+        if (MorningCheck.IsDue(business.TimeZone, business.LastMorningCheckOn, clock.GetUtcNow(), options.Value.MorningCheckAt))
+            rechecks.AddIfIdle(business.Id, DataChange.MorningCheck);
         var last = goal is null ? await repository.FindLastClosedGoalAsync(cancellationToken) : null;
         return new(
             business.Name, false, business.TimeZone, day, past.ConvertAll(CashEntryService.ToResponse),

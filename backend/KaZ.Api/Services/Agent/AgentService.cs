@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using KaZ.Api.Contracts;
 using KaZ.Api.Models;
 using KaZ.Api.Repositories;
@@ -63,10 +64,10 @@ public class AgentService(
             // Dihitung setelah run tercatat, supaya penolakan atau rencana lain tidak bisa menyelip di antaranya.
             isNeeded = await repository.GetContextAsync(cancellationToken) is { } context
                 && await ProjectAsync(context, cancellationToken) is not { TargetMet: true }
-                && !await repository.IsOwnerDecidingAsync(context.Cash.Goal.Id, cancellationToken);
-            if (isNeeded)
-                await repository.AddStepAsync(run, 1, new StepRecord(
-                    DataChangedStep, "{}", JsonSerializer.Serialize(new { penyebab = changes.ToString() }), 0, 0, null), cancellationToken);
+                && (changes == DataChange.MorningCheck
+                    ? await IsNeededThisMorningAsync(context, cancellationToken)
+                    : !await repository.IsOwnerDecidingAsync(context.Cash.Goal.Id, null, cancellationToken));
+            if (isNeeded) await repository.AddStepAsync(run, 1, await DescribeCauseAsync(changes, cancellationToken), cancellationToken);
             return isNeeded;
         });
 
@@ -79,6 +80,32 @@ public class AgentService(
             : started.StatusCode == StatusCodes.Status429TooManyRequests ? RecheckResult.LimitReached
             : RecheckResult.Busy;
     }
+
+    /// <summary>
+    /// Pagi hari belum tentu ada yang berubah. Target yang sudah terbukti mustahil tidak diperiksa ulang setiap hari,
+    /// dan penolakan kemarin yang aturannya tidak pernah dipilih tidak menahan agen selamanya.
+    /// </summary>
+    private async Task<bool> IsNeededThisMorningAsync(AgentContext context, CancellationToken cancellationToken)
+    {
+        var goalId = context.Cash.Goal.Id;
+        if (await repository.IsLatestPlanInfeasibleAsync(goalId, cancellationToken) && !PlanPolicy.BestCase(context).TargetMet) return false;
+        var zone = (await repository.GetBusinessAsync(cancellationToken)).TimeZone;
+        return !await repository.IsOwnerDecidingAsync(goalId, zone is { } z ? BusinessClock.StartOfDay(z, clock.GetUtcNow()) : null, cancellationToken);
+    }
+
+    private async Task<StepRecord> DescribeCauseAsync(DataChange changes, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<MorningEvent>? events = null;
+        if (changes.HasFlag(DataChange.MorningCheck) && await repository.GetContextAsync(cancellationToken) is { } context)
+            events = MorningCheck.FindCauses(context, await repository.GetExecutedCollectionsAsync(context.Cash.Goal.Id, cancellationToken));
+        return new StepRecord(DataChangedStep, "{}", JsonSerializer.Serialize(
+            new { penyebab = changes.ToString(), kejadian = events }, CauseOptions), 0, 0, null);
+    }
+
+    private static readonly JsonSerializerOptions CauseOptions = new()
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, Converters = { new JsonStringEnumConverter() }
+    };
 
     /// <summary>Kas dengan rencana yang sedang diajukan. Jika rencana itu tidak ada atau tidak lagi sah, kas tanpa rencana itu.</summary>
     public async Task<CashProjection?> ProjectAsync(AgentContext context, CancellationToken cancellationToken)
@@ -352,16 +379,18 @@ public class AgentService(
                 var po = context?.Cash.PurchaseOrders.FirstOrDefault(p => p.Id == r.Action.TargetId);
                 var content = context is null || plan.Status != PlanStatus.Proposed ? null : ActionContent.Of(context, proposed[i]);
                 var promised = isExecuted ? context?.Cash.Invoices.FirstOrDefault(i => i.Id == r.Action.TargetId)?.PromisedDate : null;
-                // Janji pelanggan menggantikan perkiraan lama, termasuk pengaruhnya terhadap kas target.
-                var (cashImpact, certainty) = promised is null ? (r.Action.CashImpact, r.Action.Certainty)
-                    : context!.Sent.FirstOrDefault(s => s.TargetId == r.Action.TargetId) is { } sent ? PlanPolicy.Impact(context, sent)
-                    : (0m, CashCertainty.Promised);
+                var isExpected = isExecuted && context?.SentIds.Contains(r.Action.Id) == true;
+                // Kabar terbaru menggantikan perkiraan lama: janji pelanggan, pembayaran sebagian, dan jawaban supplier.
+                var (cashImpact, certainty) = !isExecuted || context is null ? (r.Action.CashImpact, r.Action.Certainty)
+                    : isExpected ? PlanPolicy.Impact(context, context.Sent.Single(s => s.TargetId == r.Action.TargetId))
+                    : (0m, r.Action.SupplierAnswer == SupplierAnswer.Agreed ? CashCertainty.Certain : r.Action.Certainty);
+                var date = r.Action.AgreedDate ?? promised ?? r.Payload.Date;
                 return new PlanActionResponse(
-                    r.Action.Id, r.Action.ActionType, r.Action.TargetId, TargetName(r.Action, context), promised ?? r.Payload.Date,
+                    r.Action.Id, r.Action.ActionType, r.Action.TargetId, TargetName(r.Action, context), date,
                     cashImpact, certainty, r.Action.Status, r.Payload.Reason ?? "", promised,
                     !isExecuted && projection is { TargetMet: true } && kept.Contains(proposed[i]) && PlanPolicy.IsOptional(context!, kept, proposed[i]),
-                    po?.StockDaysLeft, context is null ? null : ActionReasons.StockWarning(context, proposed[i]),
-                    messages.GetValueOrDefault(r.Action.Id) ?? content?.Body, content?.Hash);
+                    po?.StockDaysLeftOn(context!.Today), context is null ? null : ActionReasons.StockWarning(context, proposed[i] with { Date = date }),
+                    messages.GetValueOrDefault(r.Action.Id) ?? content?.Body, content?.Hash, r.Action.SupplierAnswer, isExpected);
             }).ToList());
     }
 

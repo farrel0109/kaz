@@ -50,7 +50,7 @@ public class GoalTests
         }
 
         private Task<T> GoalsAsync<T>(Func<GoalService, Task<T>> work) => UseAsync(db =>
-            work(new GoalService(new DataEntryRepository(db), new CashDataRepository(db, _clock), _clock, Rechecks)));
+            work(new GoalService(new DataEntryRepository(db), new CashDataRepository(db, _clock), _clock, Rechecks, Options.Create(TestDatabase.RealLimits()))));
 
         public Task<BusinessStatusResponse> StatusAsync() => GoalsAsync(async s => (await s.GetStatusAsync(default))!);
 

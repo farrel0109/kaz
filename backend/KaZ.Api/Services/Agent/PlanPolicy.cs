@@ -4,7 +4,10 @@ namespace KaZ.Api.Services.Agent;
 
 public sealed record RejectedAction(PlanActionType Type, Guid TargetId);
 
-/// <param name="Rejected">Aksi yang sudah ditolak pemilik untuk target kas ini, dengan atau tanpa aturan.</param>
+/// <param name="SentOn">Hari pesannya dikirim, menurut zona usaha.</param>
+public sealed record SentAction(Guid ActionId, ProposedAction Action, DateOnly SentOn);
+
+/// <param name="Rejected">Aksi yang sudah ditolak pemilik atau supplier untuk target kas ini, dengan atau tanpa aturan.</param>
 public sealed record AgentContext(
     CashData Cash, IReadOnlyList<Customer> Customers, IReadOnlyList<Supplier> Suppliers, IReadOnlyList<OwnerRule> Rules,
     IReadOnlySet<RejectedAction> Rejected)
@@ -14,6 +17,9 @@ public sealed record AgentContext(
 
     /// <summary>Aksi yang pesannya sudah dikirim. Rencana berikutnya dihitung di atas aksi ini, bukan mengulanginya.</summary>
     public IReadOnlyList<ProposedAction> Sent { get; init; } = [];
+
+    /// <summary>Id aksi di balik Sent. Aksi terkirim yang tidak ada di sini tidak dihitung lagi.</summary>
+    public IReadOnlySet<Guid> SentIds { get; init; } = new HashSet<Guid>();
 
     /// <summary>Versi terakhir yang dijalankan untuk target ini. 0 jika belum ada.</summary>
     public int ExecutedVersion { get; init; }
@@ -25,11 +31,14 @@ public static class PlanPolicy
     public static CashResult Evaluate(AgentContext context, IReadOnlyList<ProposedAction> actions)
     {
         if (actions.Any(a => a is not null && context.Rejected.Contains(new RejectedAction(a.Type, a.TargetId))))
-            return new CashResult(null, "Aksi sudah ditolak pemilik untuk target ini.");
+            return new CashResult(null, "Aksi sudah ditolak pemilik atau supplier untuk target ini.");
         if (actions.Any(a => a is not null && ViolatesRule(context, a)))
             return new CashResult(null, "Aksi melanggar aturan pemilik yang masih berlaku.");
         if (actions.Any(a => a is not null && context.Sent.Any(s => s.TargetId == a.TargetId)))
             return new CashResult(null, "Pesan untuk invoice atau PO ini sudah dikirim dan sudah dihitung di kas.");
+        if (actions.Any(a => a is { Type: PlanActionType.PartialPayPo }
+            && context.Cash.PurchaseOrders.Any(p => p.Id == a.TargetId && p.PaidAmount >= CashEngine.FirstHalf(p.Amount))))
+            return new CashResult(null, "Separuh PO ini sudah dibayar. Sisanya hanya bisa ditunda.");
         return Simulate(context, actions);
     }
 
@@ -40,9 +49,11 @@ public static class PlanPolicy
     /// <summary>
     /// Aksi terkirim menurut data terbaru: tagihan memakai tanggal janji pelanggan, dan yang tidak mungkin lagi masuk hitungan dibuang.
     /// </summary>
-    public static IReadOnlyList<ProposedAction> StillExpected(CashData cash, IEnumerable<ProposedAction> sent) =>
-        [.. sent.Select(a => cash.Invoices.FirstOrDefault(i => i.Id == a.TargetId)?.PromisedDate is { } promised ? a with { Date = promised } : a)
-            .Where(a => CashEngine.Simulate(cash, [a]).Projection is not null)];
+    public static IReadOnlyList<SentAction> StillExpected(CashData cash, IEnumerable<SentAction> sent) =>
+        [.. sent.Select(s => cash.Invoices.FirstOrDefault(i => i.Id == s.Action.TargetId)?.PromisedDate is { } promised
+                // Tagihan yang dikirim lagi setelah janjinya lewat memakai perkiraan yang baru.
+                && !(promised < cash.Today && s.SentOn > promised) ? s with { Action = s.Action with { Date = promised } } : s)
+            .Where(s => CashEngine.Simulate(cash, [s.Action]).Projection is not null)];
 
     private static IEnumerable<ProposedAction> SentExcept(AgentContext context, IReadOnlyList<ProposedAction> actions) =>
         context.Sent.Where(s => actions.All(a => a?.TargetId != s.TargetId));

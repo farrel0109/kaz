@@ -28,6 +28,10 @@ public class BusinessRepository(AppDbContext db)
     public Task<Guid?> FindIdByCodeHashAsync(string hash, CancellationToken cancellationToken) =>
         db.Businesses.IgnoreQueryFilters().Where(b => b.AccessCodeHash == hash).Select(b => (Guid?)b.Id).SingleOrDefaultAsync(cancellationToken);
 
+    /// <summary>Usaha nyata yang halamannya dibuka sejak waktu itu, di semua usaha. Hanya dipakai pemeriksaan pagi.</summary>
+    public Task<List<Business>> GetOpenedSinceAsync(DateTimeOffset since, CancellationToken cancellationToken) =>
+        db.Businesses.IgnoreQueryFilters().AsNoTracking().Where(b => !b.IsDemo && b.LastOpenedAt >= since).ToListAsync(cancellationToken);
+
     /// <summary>
     /// Hanya menghapus usaha demo yang punya masa berlaku dan sudah lewat. Tokennya berakhir pada waktu yang sama.
     /// Sesi yang agennya masih berjalan dilewati sampai putaran berikutnya.

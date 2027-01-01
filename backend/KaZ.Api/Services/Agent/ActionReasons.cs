@@ -43,12 +43,12 @@ public static class ActionReasons
         var po = context.Cash.PurchaseOrders.Single(p => p.Id == action.TargetId);
         return reason switch
         {
-            ActionReason.NominalTerbesar when IsLargest(po.Amount,
-                context.Cash.PurchaseOrders.Where(p => p.Status == PurchaseOrderStatus.Open).Select(p => p.Amount)) =>
-                $"PO terbesar yang belum dibayar, {PlanExplanation.Rupiah(po.Amount)}.",
+            ActionReason.NominalTerbesar when IsLargest(po.RemainingAmount,
+                context.Cash.PurchaseOrders.Where(p => p.Status == PurchaseOrderStatus.Open).Select(p => p.RemainingAmount)) =>
+                $"PO terbesar yang belum dibayar, {PlanExplanation.Rupiah(po.RemainingAmount)}.",
             // Cukup berarti stok belum habis saat PO akhirnya dibayar.
-            ActionReason.StokMasihCukup when StockEnd(context, po) >= action.Date =>
-                $"Stok masih cukup untuk {po.StockDaysLeft} hari, sampai sekitar {PlanExplanation.Date(StockEnd(context, po))}.",
+            ActionReason.StokMasihCukup when po.StockEnd >= action.Date =>
+                $"Stok masih cukup untuk {po.StockDaysLeftOn(context.Today)} hari, sampai sekitar {PlanExplanation.Date(po.StockEnd)}.",
             ActionReason.BukanTerlaris when !po.IsBestSeller => "Bukan barang terlaris.",
             ActionReason.SupplierMenerimaCicilan when action.Type == PlanActionType.PartialPayPo
                 && context.Cash.PartialPaymentSupplierIds.Contains(po.SupplierId) => "Supplier menerima pembayaran sebagian.",
@@ -59,20 +59,22 @@ public static class ActionReasons
     /// <summary>Peringatan untuk PO barang terlaris yang terpaksa disentuh. Null untuk aksi lain.</summary>
     public static string? StockWarning(AgentContext context, ProposedAction action) =>
         context.Cash.PurchaseOrders.FirstOrDefault(p => p.Id == action.TargetId) is { IsBestSeller: true } po
-            ? $"Barang terlaris. Sisa stok {po.StockDaysLeft} hari, habis sekitar {PlanExplanation.Date(StockEnd(context, po))}. "
+            ? (po.StockEnd < context.Today
+                ? $"Barang terlaris. Stok diperkirakan sudah habis sejak {PlanExplanation.Date(po.StockEnd)}. "
+                : $"Barang terlaris. Sisa stok {po.StockDaysLeftOn(context.Today)} hari, habis sekitar {PlanExplanation.Date(po.StockEnd)}. ")
                 + $"PO baru lunas {PlanExplanation.Date(action.Date)}."
             : null;
 
     private static string? DescribeInvoice(AgentContext context, Invoice invoice, ActionReason reason)
     {
-        var remaining = invoice.Amount - invoice.PaidAmount;
+        var remaining = invoice.RemainingAmount;
         var daysLate = context.Customers.Single(c => c.Id == invoice.CustomerId).AvgDaysLate;
         return reason switch
         {
             ActionReason.LewatJatuhTempo when invoice.DueDate < context.Today =>
                 $"Sudah lewat jatuh tempo {context.Today.DayNumber - invoice.DueDate.DayNumber} hari.",
             ActionReason.NominalTerbesar when IsLargest(remaining, context.Cash.Invoices
-                .Where(i => i.Status == InvoiceStatus.Open).Select(i => i.Amount - i.PaidAmount)) =>
+                .Where(i => i.Status == InvoiceStatus.Open).Select(i => i.RemainingAmount)) =>
                 $"Tagihan terbesar yang belum dibayar, {PlanExplanation.Rupiah(remaining)}.",
             ActionReason.RiwayatTepatWaktu when daysLate == 0 => "Pelanggan ini rata-rata membayar tepat waktu.",
             ActionReason.SeringTelat when daysLate > 0 => $"Pelanggan ini rata-rata telat bayar {daysLate} hari.",
@@ -83,6 +85,4 @@ public static class ActionReasons
     /// <summary>"Terbesar" baru bermakna jika ada pembanding.</summary>
     private static bool IsLargest(decimal amount, IEnumerable<decimal> all) =>
         all.ToList() is { Count: > 1 } amounts && amount == amounts.Max();
-
-    private static DateOnly StockEnd(AgentContext context, PurchaseOrder po) => context.Today.AddDays(po.StockDaysLeft);
 }

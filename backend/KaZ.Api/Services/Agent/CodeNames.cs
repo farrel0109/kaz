@@ -53,6 +53,9 @@ public sealed partial class CodeNames
     /// <summary>Kode pelanggan atau supplier dari satu invoice atau PO.</summary>
     public string PartyCodeOf(Guid targetId) => _parties[targetId];
 
+    /// <summary>Nama asli pelanggan atau supplier dari satu invoice atau PO, hanya untuk pemilik. Null jika datanya tidak ada lagi.</summary>
+    public string? PartyNameOf(Guid targetId) => _parties.TryGetValue(targetId, out var code) ? _displayNames[code] : null;
+
     public Guid? IdOf(string code) => _ids.TryGetValue(code, out var id) ? id : null;
 
     /// <summary>Menyamarkan nama lengkap dan potongannya di teks bebas dari pemilik.</summary>

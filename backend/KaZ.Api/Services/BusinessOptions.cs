@@ -19,7 +19,18 @@ public sealed class BusinessOptions
     /// <summary>Untuk semua usaha nyata bersama-sama per hari UTC. Sisa Demo:RunsPerDay selalu tersedia untuk demo.</summary>
     public int SharedRunsPerDay { get; set; }
 
+    /// <summary>Jam mulai pemeriksaan pagi di zona usaha.</summary>
+    public TimeSpan MorningCheckAt { get; set; }
+
+    /// <summary>Jarak antar pencarian usaha yang belum diperiksa hari ini.</summary>
+    public TimeSpan MorningCheckInterval { get; set; }
+
+    /// <summary>Usaha yang halamannya tidak dibuka selama ini tidak diperiksa, supaya tidak menghabiskan jatah.</summary>
+    public TimeSpan MorningCheckOpenedWithin { get; set; }
+
     public bool IsValid() =>
         CreationsPerIpWindow > TimeSpan.Zero && FailedLoginsWindow > TimeSpan.Zero
+        && MorningCheckAt > TimeSpan.Zero && MorningCheckAt < TimeSpan.FromDays(1)
+        && MorningCheckInterval > TimeSpan.Zero && MorningCheckOpenedWithin > TimeSpan.Zero
         && CreationsPerIp > 0 && FailedLoginsPerIp > 0 && RowsPerBusiness > 0 && RunsPerDay > 0 && SharedRunsPerDay >= 0;
 }

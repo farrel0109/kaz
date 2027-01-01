@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using KaZ.Api.Data;
+using KaZ.Api.Repositories;
 using Microsoft.Extensions.Options;
 
 namespace KaZ.Api.Services.Agent;
@@ -16,7 +17,12 @@ public enum DataChange
     ForecastHappened = 32,
     ForecastMoved = 64,
     ForecastRemoved = 128,
-    GoalChanged = 256
+    GoalChanged = 256,
+    SupplierAnswered = 512,
+    PartlyPaid = 1024,
+
+    /// <summary>Tidak ada yang mengubah data. Harinya berganti, jadi janji atau perkiraan bisa saja sudah lewat.</summary>
+    MorningCheck = 2048
 }
 
 public enum RecheckResult
@@ -34,7 +40,7 @@ public sealed record PendingRecheck(DataChange Changes, DateTimeOffset DueAt);
 
 /// <summary>
 /// Pemeriksaan yang menunggu data tenang, paling banyak satu per usaha. Disimpan di memori seperti AgentJobQueue.
-/// Hanya diisi oleh perubahan data dari pemilik, bukan oleh agen, jadi agen tidak bisa memicu dirinya sendiri.
+/// Hanya diisi oleh perubahan data dari pemilik dan pemeriksaan pagi, bukan oleh agen, jadi agen tidak bisa memicu dirinya sendiri.
 /// </summary>
 public sealed class RecheckQueue(TimeProvider clock, IOptions<DemoOptions> options)
 {
@@ -45,6 +51,9 @@ public sealed class RecheckQueue(TimeProvider clock, IOptions<DemoOptions> optio
     /// <summary>Setiap perubahan mengulang waktu tunggu dari awal.</summary>
     public void Add(Guid businessId, DataChange change) => _pending.AddOrUpdate(businessId,
         _ => new PendingRecheck(change, NextDue), (_, old) => new PendingRecheck(old.Changes | change, NextDue));
+
+    /// <summary>Untuk pemicu berkala. Pemeriksaan yang sudah menunggu tidak diundur lagi.</summary>
+    public void AddIfIdle(Guid businessId, DataChange change) => _pending.TryAdd(businessId, new PendingRecheck(change, NextDue));
 
     /// <summary>Tetap true selama pemeriksaannya sedang dikerjakan, supaya halaman tidak berhenti menunggu terlalu cepat.</summary>
     public bool IsPending(Guid businessId) => _pending.ContainsKey(businessId);
@@ -89,6 +98,9 @@ public sealed class RecheckWorker(RecheckQueue queue, IServiceScopeFactory scope
                     queue.Postpone(due);
                     continue;
                 }
+                // Dicatat setelah selesai, jadi pemeriksaan yang terputus karena server mati diulang saat server hidup lagi.
+                if (due.Value.Changes.HasFlag(DataChange.MorningCheck))
+                    await scope.ServiceProvider.GetRequiredService<AgentRepository>().MarkMorningCheckedAsync(cancellationToken);
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {

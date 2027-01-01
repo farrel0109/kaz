@@ -88,7 +88,7 @@ public sealed class AgentTools(AgentContext context)
         {
             ["id"] = _codes.CodeOf(i.Id),
             ["pelanggan"] = _codes.CodeOf(i.CustomerId),
-            ["sisa_tagihan"] = i.Amount - i.PaidAmount,
+            ["sisa_tagihan"] = i.RemainingAmount,
             ["jatuh_tempo"] = Iso(i.DueDate),
             ["tanggal_janji"] = i.PromisedDate is { } promised ? Iso(promised) : null,
             ["rata_rata_telat_hari"] = context.Customers.Single(c => c.Id == i.CustomerId).AvgDaysLate,
@@ -97,18 +97,29 @@ public sealed class AgentTools(AgentContext context)
 
     private ToolOutcome PurchaseOrders() => List("po", context.Cash.PurchaseOrders
         .Where(p => p.Status == PurchaseOrderStatus.Open)
-        .Select(p => MarkSent(p.Id, new JsonObject
+        .Select(p => MarkSchedule(p, MarkSent(p.Id, new JsonObject
         {
             ["id"] = _codes.CodeOf(p.Id),
             ["supplier"] = _codes.CodeOf(p.SupplierId),
-            ["nominal"] = p.Amount,
+            ["nominal"] = p.RemainingAmount,
             ["tanggal_bayar"] = Iso(p.PayDate),
-            ["sisa_hari_stok"] = p.StockDaysLeft,
+            ["sisa_hari_stok"] = p.StockDaysLeftOn(context.Today),
             ["terlaris"] = p.IsBestSeller,
             ["sudah_dikirim"] = p.IsShipped,
             ["bisa_bayar_sebagian"] = context.Cash.PartialPaymentSupplierIds.Contains(p.SupplierId),
             ["tanggal_sah"] = ValidDates(p.Id)
-        })));
+        }))));
+
+    /// <summary>Hanya ditambahkan pada PO yang punya kabar baru, jadi PO biasa tampil seperti semula.</summary>
+    private static JsonObject MarkSchedule(PurchaseOrder po, JsonObject row)
+    {
+        if (po.PaidAmount > 0) row["sudah_dibayar"] = po.PaidAmount;
+        if (!po.IsScheduleAgreed) return row;
+        row["catatan"] = "jadwal bayar sudah disepakati supplier, tidak bisa diubah lagi";
+        row["jadwal_bayar"] = new JsonArray([.. CashEngine.ScheduleOf(po).Select(s =>
+            new JsonObject { ["tanggal"] = Iso(s.Date), ["nominal"] = s.Amount })]);
+        return row;
+    }
 
     private JsonObject MarkSent(Guid targetId, JsonObject row)
     {

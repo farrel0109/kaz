@@ -29,7 +29,7 @@ public sealed record ActionContent(string Recipient, string Body, string Hash)
             if (context.Cash.Invoices.FirstOrDefault(i => i.Id == action.TargetId && i.Status == InvoiceStatus.Open)
                 is not { } invoice) return null;
             recipient = context.Customers.Single(c => c.Id == invoice.CustomerId).Name;
-            body = $"Halo {recipient}, kami mengingatkan tagihan {PlanExplanation.Rupiah(invoice.Amount - invoice.PaidAmount)} "
+            body = $"Halo {recipient}, kami mengingatkan tagihan {PlanExplanation.Rupiah(invoice.RemainingAmount)} "
                 + $"dengan jatuh tempo {PlanExplanation.Date(invoice.DueDate)}. "
                 + $"Apakah pembayarannya bisa kami terima paling lambat {date}? Terima kasih.";
         }
@@ -39,11 +39,11 @@ public sealed record ActionContent(string Recipient, string Body, string Hash)
                 is not { } po) return null;
             recipient = context.Suppliers.Single(s => s.Id == po.SupplierId).Name;
             var payDate = PlanExplanation.Date(po.PayDate);
-            var half = CashEngine.FirstHalf(po.Amount);
-            body = $"Halo {recipient}, untuk PO {PlanExplanation.Rupiah(po.Amount)} dengan jadwal bayar {payDate}, "
+            var later = CashEngine.SecondHalf(po);
+            body = $"Halo {recipient}, untuk {(po.PaidAmount > 0 ? "sisa PO" : "PO")} {PlanExplanation.Rupiah(po.RemainingAmount)} dengan jadwal bayar {payDate}, "
                 + (action.Type == PlanActionType.PostponePo
                     ? $"apakah pembayarannya bisa diundur ke {date}? "
-                    : $"apakah kami bisa membayar {PlanExplanation.Rupiah(half)} pada {payDate} dan sisanya {PlanExplanation.Rupiah(po.Amount - half)} pada {date}? ")
+                    : $"apakah kami bisa membayar {PlanExplanation.Rupiah(po.RemainingAmount - later)} pada {payDate} dan sisanya {PlanExplanation.Rupiah(later)} pada {date}? ")
                 + "Mohon kabari kami. Terima kasih.";
         }
 

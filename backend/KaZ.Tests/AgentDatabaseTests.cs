@@ -80,7 +80,8 @@ internal static class TestDatabase
         int runsPerDay = int.MaxValue, int sharedRunsPerDay = int.MaxValue, int rows = int.MaxValue, bool isCreationOpen = true) => new()
     {
         RunsPerDay = runsPerDay, SharedRunsPerDay = sharedRunsPerDay, RowsPerBusiness = rows, IsCreationOpen = isCreationOpen,
-        FailedLoginsPerIp = 30, FailedLoginsWindow = TimeSpan.FromMinutes(15)
+        FailedLoginsPerIp = 30, FailedLoginsWindow = TimeSpan.FromMinutes(15),
+        MorningCheckAt = TimeSpan.FromHours(6), MorningCheckInterval = TimeSpan.FromMinutes(1), MorningCheckOpenedWithin = TimeSpan.FromDays(7)
     };
 
     public static AgentService Service(

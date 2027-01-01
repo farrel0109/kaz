@@ -71,13 +71,13 @@ public class RecheckTests
         public async Task<ServiceResult<PaymentResponse>> PayInvoiceAsync(decimal amount)
         {
             var id = await QueryAsync(db => db.Invoices.Where(i => i.Amount == amount).Select(i => i.Id).SingleAsync());
-            return await UseAsync<PaymentService, ServiceResult<PaymentResponse>>(s => s.PayInvoiceAsync(id, default));
+            return await UseAsync<PaymentService, ServiceResult<PaymentResponse>>(s => s.PayInvoiceAsync(id, new(amount, amount), default));
         }
 
         public async Task<ServiceResult<PaymentResponse>> PayPoAsync(decimal amount)
         {
             var id = await QueryAsync(db => db.PurchaseOrders.Where(p => p.Amount == amount).Select(p => p.Id).SingleAsync());
-            return await UseAsync<PaymentService, ServiceResult<PaymentResponse>>(s => s.PayPurchaseOrderAsync(id, default));
+            return await UseAsync<PaymentService, ServiceResult<PaymentResponse>>(s => s.PayPurchaseOrderAsync(id, new(amount, amount), default));
         }
 
         /// <summary>Memajukan waktu, lalu memeriksa sekali seperti RecheckWorker.</summary>

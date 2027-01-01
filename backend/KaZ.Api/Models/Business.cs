@@ -23,4 +23,10 @@ public class Business
     /// <summary>SHA-256 dari kode akses. Kodenya sendiri tidak disimpan.</summary>
     [MaxLength(64)]
     public string? AccessCodeHash { get; set; }
+
+    /// <summary>Terakhir kali pemilik membuka halaman usahanya. Kosong untuk demo.</summary>
+    public DateTimeOffset? LastOpenedAt { get; set; }
+
+    /// <summary>Hari terakhir yang pemeriksaan paginya sudah selesai, menurut zona usaha.</summary>
+    public DateOnly? LastMorningCheckOn { get; set; }
 }

@@ -141,8 +141,11 @@ public class DataEntryTests
     {
         var business = await TestDatabase.CreateBusinessAsync();
         // Kas nyata dari pembayaran tidak memakai jatah data tambahan.
-        await UseAsync(business, async db => (await TestDatabase.Payments(db, business)
-            .PayInvoiceAsync(await db.Invoices.Select(i => i.Id).FirstAsync(), default)).Value!);
+        await UseAsync(business, async db =>
+        {
+            var invoice = await db.Invoices.AsNoTracking().FirstAsync();
+            return (await TestDatabase.Payments(db, business).PayInvoiceAsync(invoice.Id, new(invoice.Amount, invoice.Amount), default)).Value!;
+        });
 
         var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(n => AddAsync(business, s => (n % 3) switch
         {

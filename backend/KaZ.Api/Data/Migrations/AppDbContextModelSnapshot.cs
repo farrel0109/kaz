@@ -216,6 +216,14 @@ namespace KaZ.Api.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_demo");
 
+                    b.Property<DateOnly?>("LastMorningCheckOn")
+                        .HasColumnType("date")
+                        .HasColumnName("last_morning_check_on");
+
+                    b.Property<DateTimeOffset?>("LastOpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_opened_at");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text")
@@ -629,6 +637,10 @@ namespace KaZ.Api.Data.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("action_type");
 
+                    b.Property<DateOnly?>("AgreedDate")
+                        .HasColumnType("date")
+                        .HasColumnName("agreed_date");
+
                     b.Property<Guid>("BusinessId")
                         .HasColumnType("uuid")
                         .HasColumnName("business_id");
@@ -664,6 +676,11 @@ namespace KaZ.Api.Data.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("status");
 
+                    b.Property<string>("SupplierAnswer")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("supplier_answer");
+
                     b.Property<Guid>("TargetId")
                         .HasColumnType("uuid")
                         .HasColumnName("target_id");
@@ -681,7 +698,10 @@ namespace KaZ.Api.Data.Migrations
                     b.HasIndex("BusinessId", "PlanId")
                         .HasDatabaseName("ix_plan_actions_business_id_plan_id");
 
-                    b.ToTable("plan_actions", (string)null);
+                    b.ToTable("plan_actions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_plan_actions_agreed_date", "(agreed_date IS NOT NULL) = (supplier_answer IS NOT DISTINCT FROM 'Agreed')");
+                        });
                 });
 
             modelBuilder.Entity("KaZ.Api.Models.PurchaseOrder", b =>
@@ -704,19 +724,36 @@ namespace KaZ.Api.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_best_seller");
 
+                    b.Property<bool>("IsScheduleAgreed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_schedule_agreed");
+
                     b.Property<bool>("IsShipped")
                         .HasColumnType("boolean")
                         .HasColumnName("is_shipped");
 
+                    b.Property<decimal>("PaidAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("paid_amount");
+
                     b.Property<DateOnly>("PayDate")
                         .HasColumnType("date")
                         .HasColumnName("pay_date");
+
+                    b.Property<DateOnly?>("RemainderPayDate")
+                        .HasColumnType("date")
+                        .HasColumnName("remainder_pay_date");
 
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("status");
+
+                    b.Property<DateOnly>("StockCountedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("stock_counted_on");
 
                     b.Property<int>("StockDaysLeft")
                         .HasColumnType("integer")
@@ -734,7 +771,7 @@ namespace KaZ.Api.Data.Migrations
 
                     b.ToTable("purchase_orders", null, t =>
                         {
-                            t.HasCheckConstraint("ck_purchase_orders_amount", "amount > 0");
+                            t.HasCheckConstraint("ck_purchase_orders_amount", "amount > 0 AND paid_amount >= 0 AND paid_amount <= amount");
                         });
                 });
 

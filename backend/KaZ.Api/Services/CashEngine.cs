@@ -86,6 +86,21 @@ public static class CashEngine
     /// <summary>Bagian yang dibayar sesuai jadwal semula saat PO dibayar separuh.</summary>
     public static decimal FirstHalf(decimal amount) => Math.Round(amount / 2, 2);
 
+    /// <summary>
+    /// Bagian yang dibayar belakangan jika PO ini dibayar separuh. Uang yang sudah dibayar menutup bagian pertama lebih dulu,
+    /// jadi pembayaran sebagian tidak membuat sisanya dibagi dua lagi.
+    /// </summary>
+    public static decimal SecondHalf(PurchaseOrder po) => Math.Min(po.RemainingAmount, po.Amount - FirstHalf(po.Amount));
+
+    /// <summary>Sisa bayar PO menurut jadwal yang berlaku, satu atau dua tanggal.</summary>
+    public static IReadOnlyList<(DateOnly Date, decimal Amount)> ScheduleOf(PurchaseOrder po)
+    {
+        if (po.Status != PurchaseOrderStatus.Open) return [];
+        if (po.RemainderPayDate is not { } second) return [(po.PayDate, po.RemainingAmount)];
+        var later = SecondHalf(po);
+        return po.RemainingAmount == later ? [(second, later)] : [(po.PayDate, po.RemainingAmount - later), (second, later)];
+    }
+
     private static CashResult Reject(string error) => new(null, error);
 
     private static List<Flow> BaseFlows(CashData data, DateOnly start)
@@ -100,8 +115,8 @@ public static class CashEngine
                 : new Flow(Later(e.EntryDate, start), -e.Amount, CashCertainty.Certain));
 
         var purchaseOrders = data.PurchaseOrders
-            .Where(p => p.Status == PurchaseOrderStatus.Open)
-            .Select(p => new Flow(Later(p.PayDate, start), -p.Amount, CashCertainty.Certain));
+            .SelectMany(ScheduleOf)
+            .Select(p => new Flow(Later(p.Date, start), -p.Amount, CashCertainty.Certain));
 
         return [.. entries, .. purchaseOrders];
     }
@@ -114,8 +129,9 @@ public static class CashEngine
         if (action.Date < invoice.PromisedDate)
             return $"Pelanggan baru berjanji membayar pada {invoice.PromisedDate:yyyy-MM-dd}.";
 
-        var certainty = invoice.PromisedDate is null ? CashCertainty.Uncertain : CashCertainty.Promised;
-        flows.Add(new Flow(action.Date, invoice.Amount - invoice.PaidAmount, certainty));
+        // Janji yang sudah lewat tanpa pembayaran bukan janji untuk tanggal yang baru.
+        var certainty = invoice.PromisedDate >= data.Today ? CashCertainty.Promised : CashCertainty.Uncertain;
+        flows.Add(new Flow(action.Date, invoice.RemainingAmount, certainty));
         return null;
     }
 
@@ -125,16 +141,17 @@ public static class CashEngine
         if (po is null) return "PO tidak ditemukan.";
         if (po.Status != PurchaseOrderStatus.Open) return "PO sudah dibayar.";
         if (po.IsShipped) return "PO yang sudah dikirim tidak bisa ditunda atau dibayar separuh.";
+        if (po.IsScheduleAgreed) return "Jadwal bayar PO ini sudah disepakati dengan supplier.";
 
         var dueDate = Later(po.PayDate, start);
         if (action.Date <= dueDate) return "Tanggal baru harus setelah tanggal bayar PO.";
 
-        var deferred = po.Amount;
+        var deferred = po.RemainingAmount;
         if (action.Type == PlanActionType.PartialPayPo)
         {
             if (!data.PartialPaymentSupplierIds.Contains(po.SupplierId))
                 return "Supplier PO ini tidak menerima pembayaran sebagian.";
-            deferred -= FirstHalf(po.Amount);
+            deferred = SecondHalf(po);
         }
 
         // Keringanan belum disetujui supplier, jadi kas pasti tetap memakai jadwal bayar semula.

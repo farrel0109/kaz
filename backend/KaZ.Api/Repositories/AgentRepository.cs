@@ -23,7 +23,16 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
             join plan in db.Plans on action.PlanId equals plan.Id
             where plan.GoalId == cash.Goal.Id && plan.Status == PlanStatus.Executed
             orderby plan.Version descending
-            select new { Action = action, plan.Version }).ToListAsync(cancellationToken);
+            select new
+            {
+                Action = action, plan.Version,
+                SentAt = db.OutboundMessages.Where(m => m.ActionId == action.Id).Select(m => (DateTimeOffset?)m.SentAt).FirstOrDefault()
+            }).ToListAsync(cancellationToken);
+        var zone = await db.Businesses.Select(b => b.TimeZone).SingleAsync(cancellationToken) ?? BusinessTimeZone.WIB;
+        // Yang sudah dijawab supplier tidak dihitung dari aksinya: kesepakatan sudah ada di jadwal PO, dan penolakan berarti tidak jadi.
+        var sent = PlanPolicy.StillExpected(cash, executed.Where(e => e.Action.SupplierAnswer is null).DistinctBy(e => e.Action.TargetId)
+            .Select(e => new SentAction(e.Action.Id, ActionContent.ToProposed(e.Action),
+                e.SentAt is { } at ? BusinessClock.Today(zone, at) : DateOnly.MinValue)));
 
         return new AgentContext(
             cash,
@@ -31,15 +40,25 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
             await db.Suppliers.AsNoTracking().ToListAsync(cancellationToken),
             await db.OwnerRules.AsNoTracking().ToListAsync(cancellationToken),
             await db.PlanActions
-                .Where(a => a.Status == PlanActionStatus.Rejected
+                .Where(a => (a.Status == PlanActionStatus.Rejected || a.SupplierAnswer == SupplierAnswer.Refused)
                     && db.Plans.Any(p => p.Id == a.PlanId && p.GoalId == cash.Goal.Id))
                 .Select(a => new RejectedAction(a.ActionType, a.TargetId))
                 .ToHashSetAsync(cancellationToken))
         {
-            Sent = PlanPolicy.StillExpected(cash, executed.DistinctBy(e => e.Action.TargetId).Select(e => ActionContent.ToProposed(e.Action))),
+            Sent = [.. sent.Select(s => s.Action)],
+            SentIds = sent.Select(s => s.ActionId).ToHashSet(),
             ExecutedVersion = executed.Count == 0 ? 0 : executed[0].Version
         };
     }
+
+    /// <summary>Tagihan yang pesannya sudah dijalankan untuk target ini, dari versi terbaru.</summary>
+    public async Task<List<ProposedAction>> GetExecutedCollectionsAsync(Guid goalId, CancellationToken cancellationToken) =>
+        [.. (await (
+            from action in db.PlanActions.AsNoTracking()
+            join plan in db.Plans on action.PlanId equals plan.Id
+            where plan.GoalId == goalId && plan.Status == PlanStatus.Executed && action.ActionType == PlanActionType.CollectInvoice
+            orderby plan.Version descending
+            select action).ToListAsync(cancellationToken)).DistinctBy(a => a.TargetId).Select(ActionContent.ToProposed)];
 
     /// <summary>Null jika masih ada agen lain yang berjalan untuk target ini.</summary>
     public async Task<AgentRun?> TryStartRunAsync(CashGoal goal, AgentRunTrigger trigger, CancellationToken cancellationToken)
@@ -114,6 +133,18 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
         db.AgentRuns.AsNoTracking()
             .Where(r => r.GoalId == goalId && r.Trigger != AgentRunTrigger.RuleProposal && r.Trigger != AgentRunTrigger.PromiseProposal)
             .OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>True jika rencana terakhir untuk target ini menyimpulkan bahwa targetnya mustahil.</summary>
+    public async Task<bool> IsLatestPlanInfeasibleAsync(Guid goalId, CancellationToken cancellationToken) =>
+        await db.Plans.Where(p => p.GoalId == goalId).OrderByDescending(p => p.Version).Select(p => (PlanStatus?)p.Status)
+            .FirstOrDefaultAsync(cancellationToken) == PlanStatus.Infeasible;
+
+    /// <summary>Mencatat bahwa pemeriksaan pagi hari ini sudah selesai, supaya tidak diulang walaupun server dimulai ulang.</summary>
+    public async Task MarkMorningCheckedAsync(CancellationToken cancellationToken)
+    {
+        var today = await cashData.GetTodayAsync(cancellationToken);
+        await db.Businesses.Where(b => !b.IsDemo).ExecuteUpdateAsync(s => s.SetProperty(b => b.LastMorningCheckOn, today), cancellationToken);
+    }
 
     public Task<Business> GetBusinessAsync(CancellationToken cancellationToken) =>
         db.Businesses.AsNoTracking().SingleAsync(cancellationToken);
@@ -233,13 +264,14 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
     /// True jika pemilik baru menolak aksi dan belum memilih aturannya. Pilihannya selesai saat run berikutnya dimulai,
     /// walaupun run itu gagal. Run yang masih berjalan adalah milik pemanggil, jadi tidak dihitung.
     /// </summary>
-    public async Task<bool> IsOwnerDecidingAsync(Guid goalId, CancellationToken cancellationToken)
+    /// <param name="since">Penolakan sebelum waktu ini dianggap sudah ditinggalkan. Null menghitung semuanya.</param>
+    public async Task<bool> IsOwnerDecidingAsync(Guid goalId, DateTimeOffset? since, CancellationToken cancellationToken)
     {
         var rejectedAt = await db.Approvals
             .Where(a => a.Decision == ApprovalDecision.Rejected && db.PlanActions.Any(p => p.Id == a.ActionId
                 && db.Plans.Any(q => q.Id == p.PlanId && q.GoalId == goalId && q.Status == PlanStatus.Rejected)))
             .MaxAsync(a => (DateTimeOffset?)a.DecidedAt, cancellationToken);
-        return rejectedAt is not null && !await db.AgentRuns.AnyAsync(r => r.GoalId == goalId && r.StartedAt > rejectedAt
+        return rejectedAt is not null && !(rejectedAt < since) && !await db.AgentRuns.AnyAsync(r => r.GoalId == goalId && r.StartedAt > rejectedAt
             && r.Status != AgentRunStatus.Running
             && r.Trigger != AgentRunTrigger.RuleProposal && r.Trigger != AgentRunTrigger.PromiseProposal, cancellationToken);
     }

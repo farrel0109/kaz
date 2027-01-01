@@ -10,47 +10,49 @@ public class PaymentRepository(AppDbContext db)
     public Task<IDbContextTransaction> BeginAsync(CancellationToken cancellationToken) =>
         db.Database.BeginTransactionAsync(cancellationToken);
 
+    public Task LockProposedPlansAsync(CancellationToken cancellationToken) => db.LockProposedPlansAsync(cancellationToken);
+
     /// <summary>
-    /// Mengunci rencana yang menunggu keputusan, dengan urutan yang sama seperti eksekutor.
-    /// Tanpa ini, pesan tagihan bisa masuk kotak uji tepat saat tagihannya dicatat lunas.
+    /// Menambah yang sudah dibayar jika sisanya masih sama dengan yang dilihat pemilik. Perubahannya mengunci baris,
+    /// jadi klik kedua menunggu lalu tidak cocok lagi. False jika invoice tidak ada, sudah lunas, atau sisanya berubah.
     /// </summary>
-    public Task LockProposedPlansAsync(CancellationToken cancellationToken) =>
-        db.Plans.Where(p => p.Status == PlanStatus.Proposed)
-            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, p => p.Status), cancellationToken);
-
-    /// <summary>Sisa tagihan yang baru dilunasi, atau null jika invoice tidak ada atau sudah lunas.</summary>
-    public async Task<decimal?> TryPayInvoiceAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<bool> TryPayInvoiceAsync(Guid id, decimal amount, decimal remaining, CancellationToken cancellationToken)
     {
-        // Perubahan status mengunci baris, jadi klik kedua menunggu lalu tidak menemukan invoice terbuka lagi.
-        var updated = await db.Invoices.Where(i => i.Id == id && i.Status == InvoiceStatus.Open)
-            .ExecuteUpdateAsync(s => s.SetProperty(i => i.Status, InvoiceStatus.Paid), cancellationToken);
-        if (updated == 0) return null;
-        var invoice = await db.Invoices.SingleAsync(i => i.Id == id, cancellationToken);
-        var remaining = invoice.Amount - invoice.PaidAmount;
-        invoice.PaidAmount = invoice.Amount;
-        return remaining;
+        var status = amount == remaining ? InvoiceStatus.Paid : InvoiceStatus.Open;
+        return await db.Invoices.Where(i => i.Id == id && i.Status == InvoiceStatus.Open && i.Amount - i.PaidAmount == remaining)
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.PaidAmount, i => i.PaidAmount + amount).SetProperty(i => i.Status, status), cancellationToken) == 1;
     }
 
-    /// <summary>Nominal PO yang baru dibayar, atau null jika PO tidak ada atau sudah dibayar.</summary>
-    public async Task<decimal?> TryPayPurchaseOrderAsync(Guid id, CancellationToken cancellationToken)
+    /// <inheritdoc cref="TryPayInvoiceAsync"/>
+    public async Task<bool> TryPayPurchaseOrderAsync(Guid id, decimal amount, decimal remaining, CancellationToken cancellationToken)
     {
-        var updated = await db.PurchaseOrders.Where(p => p.Id == id && p.Status == PurchaseOrderStatus.Open)
-            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, PurchaseOrderStatus.Paid), cancellationToken);
-        return updated == 0 ? null : await db.PurchaseOrders.Where(p => p.Id == id).Select(p => p.Amount).SingleAsync(cancellationToken);
+        var status = amount == remaining ? PurchaseOrderStatus.Paid : PurchaseOrderStatus.Open;
+        return await db.PurchaseOrders.Where(p => p.Id == id && p.Status == PurchaseOrderStatus.Open && p.Amount - p.PaidAmount == remaining)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.PaidAmount, p => p.PaidAmount + amount).SetProperty(p => p.Status, status), cancellationToken) == 1;
     }
 
-    /// <summary>Dibaca setelah LockProposedPlansAsync, jadi rencana yang sedang dijalankan sudah selesai lebih dulu.</summary>
-    public Task<bool> IsPartialPaymentPlannedAsync(Guid purchaseOrderId, CancellationToken cancellationToken) =>
-        db.PlanActions.AnyAsync(a => a.TargetId == purchaseOrderId
-            && a.ActionType == PlanActionType.PartialPayPo && a.Status == PlanActionStatus.Executed, cancellationToken);
+    /// <summary>Null jika tidak ada di usaha ini.</summary>
+    public Task<bool?> IsInvoicePaidAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Invoices.Where(i => i.Id == id).Select(i => (bool?)(i.Status == InvoiceStatus.Paid)).SingleOrDefaultAsync(cancellationToken);
 
-    public Task<bool> InvoiceExistsAsync(Guid id, CancellationToken cancellationToken) =>
-        db.Invoices.AnyAsync(i => i.Id == id, cancellationToken);
+    /// <inheritdoc cref="IsInvoicePaidAsync"/>
+    public Task<bool?> IsPurchaseOrderPaidAsync(Guid id, CancellationToken cancellationToken) =>
+        db.PurchaseOrders.Where(p => p.Id == id).Select(p => (bool?)(p.Status == PurchaseOrderStatus.Paid)).SingleOrDefaultAsync(cancellationToken);
 
-    public Task<bool> PurchaseOrderExistsAsync(Guid id, CancellationToken cancellationToken) =>
-        db.PurchaseOrders.AnyAsync(p => p.Id == id, cancellationToken);
+    public Task<int> CountRealCashAsync(CancellationToken cancellationToken) => db.CashEntries.CountAsync(e => !e.IsForecast, cancellationToken);
 
     public void Add(CashEntry entry) => db.CashEntries.Add(entry);
 
     public Task SaveAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
+}
+
+public static class PlanLock
+{
+    /// <summary>
+    /// Mengunci rencana yang menunggu keputusan, dengan urutan yang sama seperti eksekutor.
+    /// Tanpa ini, pesan bisa masuk kotak uji tepat saat tagihannya dicatat lunas atau jadwal PO-nya berubah.
+    /// </summary>
+    public static Task LockProposedPlansAsync(this AppDbContext db, CancellationToken cancellationToken) =>
+        db.Plans.Where(p => p.Status == PlanStatus.Proposed)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, p => p.Status), cancellationToken);
 }

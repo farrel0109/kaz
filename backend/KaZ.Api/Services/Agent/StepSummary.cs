@@ -24,15 +24,24 @@ public static class StepSummary
             AgentTools.SubmitName => "Rencana lolos pemeriksaan dan diajukan kepada Anda.",
             PromiseProposer.ToolName => "Membaca balasan pelanggan.",
             AgentRunner.LlmErrorStep => "Layanan AI tidak memberi jawaban.",
-            AgentService.DataChangedStep => $"Agen memeriksa ulang karena ada {Causes(Text(output, "penyebab"))}.",
+            AgentService.DataChangedStep => DataChanged(output, codes),
             AgentService.StoppedStep => "Agen berhenti sebelum rencana selesai.",
             _ => "Agen menyiapkan langkah berikutnya."
         };
     }
 
-    private static string Causes(string changes)
+    private static string DataChanged(JsonElement output, CodeNames? codes)
     {
-        Enum.TryParse<DataChange>(changes, out var change);
+        Enum.TryParse<DataChange>(Text(output, "penyebab"), out var changes);
+        var others = changes & ~DataChange.MorningCheck;
+        var morning = changes == others ? null
+            : MorningCheck.Describe(output.TryGetProperty("kejadian", out var events) ? events : default, codes);
+        return morning is not null && others == 0 ? morning
+            : $"Agen memeriksa ulang karena ada {Causes(others)}.{(morning is null ? "" : $" {morning}")}";
+    }
+
+    private static string Causes(DataChange change)
+    {
         string[] causes =
         [
             .. new (DataChange Change, string Text)[]
@@ -45,7 +54,9 @@ public static class StepSummary
                 (DataChange.ForecastHappened, "perkiraan kas yang sudah terjadi"),
                 (DataChange.ForecastMoved, "perkiraan kas yang pindah tanggal"),
                 (DataChange.ForecastRemoved, "perkiraan kas yang dihapus"),
-                (DataChange.GoalChanged, "target baru")
+                (DataChange.GoalChanged, "target baru"),
+                (DataChange.SupplierAnswered, "jawaban supplier"),
+                (DataChange.PartlyPaid, "pembayaran sebagian")
             }.Where(c => change.HasFlag(c.Change)).Select(c => c.Text)
         ];
         return causes.Length switch

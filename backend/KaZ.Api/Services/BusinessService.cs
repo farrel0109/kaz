@@ -26,7 +26,12 @@ public class BusinessService(BusinessRepository repository, TimeProvider clock, 
         var businessId = Guid.NewGuid();
         List<object> rows =
         [
-            new Business { Id = businessId, Name = request.Name!.Trim(), TimeZone = request.TimeZone, AccessCodeHash = AccessCode.Hash(code) },
+            new Business
+            {
+                Id = businessId, Name = request.Name!.Trim(), TimeZone = request.TimeZone, AccessCodeHash = AccessCode.Hash(code),
+                // Datanya baru akan diisi, jadi pemeriksaan pagi pertama adalah besok.
+                LastMorningCheckOn = today
+            },
             new CashGoal
             {
                 Id = Guid.NewGuid(), BusinessId = businessId, Description = request.Goal!.Description!.Trim(),

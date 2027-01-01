@@ -64,7 +64,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentBusine
 
         modelBuilder.Entity<Invoice>().ToTable(t => t.HasCheckConstraint(
             "ck_invoices_amount", "amount > 0 AND paid_amount >= 0 AND paid_amount <= amount"));
-        modelBuilder.Entity<PurchaseOrder>().ToTable(t => t.HasCheckConstraint("ck_purchase_orders_amount", "amount > 0"));
+        modelBuilder.Entity<PurchaseOrder>().ToTable(t => t.HasCheckConstraint(
+            "ck_purchase_orders_amount", "amount > 0 AND paid_amount >= 0 AND paid_amount <= amount"));
         modelBuilder.Entity<CashEntry>().ToTable(t => t.HasCheckConstraint("ck_cash_entries_amount", "amount > 0"));
         modelBuilder.Entity<CashGoal>().ToTable(t => t.HasCheckConstraint("ck_cash_goals_minimum_cash", "minimum_cash >= 0"));
 
@@ -78,6 +79,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentBusine
             action.Property(a => a.Status).HasConversion(new UpperSnakeConverter<PlanActionStatus>());
             action.Property(a => a.Payload).HasColumnType("jsonb");
             action.HasIndex(a => a.IdempotencyKey).IsUnique();
+            action.ToTable(t => t.HasCheckConstraint(
+                "ck_plan_actions_agreed_date", "(agreed_date IS NOT NULL) = (supplier_answer IS NOT DISTINCT FROM 'Agreed')"));
         });
         modelBuilder.Entity<AgentUsage>().HasKey(u => u.Day);
         // Satu target hanya boleh punya satu agen yang berjalan, supaya versi rencana tidak bertabrakan.

@@ -102,7 +102,7 @@ public class AppDbContextTests
         var money = db.Model.GetEntityTypes().SelectMany(e => e.GetProperties())
             .Where(p => p.ClrType == typeof(decimal)).ToList();
 
-        Assert.Equal(7, money.Count);
+        Assert.Equal(8, money.Count);
         Assert.All(money, p => Assert.Equal("numeric(18,2)", p.GetColumnType()));
     }
 
