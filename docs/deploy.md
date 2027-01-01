@@ -22,6 +22,14 @@ Dua garis bawah (`__`) memisahkan bagian konfigurasi. Nilai bawaan ada di `backe
 | `Demo__RowsPerSession` | Tidak | `50` | Invoice, PO, dan perkiraan kas yang boleh ditambahkan per sesi |
 | `Demo__RunsPerDay` | Tidak | `100` | Jalan agen per hari UTC untuk seluruh aplikasi. `0` mematikan agen |
 | `Demo__RecheckDelay` | Tidak | `00:00:05` | Jeda tanpa perubahan data sebelum agen memeriksa ulang sendiri. Harus lebih dari 0 |
+| `Business__IsCreationOpen` | Tidak | `true` | `false` menutup pembuatan usaha baru. Usaha yang sudah ada tetap bisa masuk, dan demo tidak terpengaruh |
+| `Business__CreationsPerIp` | Tidak | `20` | Usaha baru per IP dalam satu jendela waktu |
+| `Business__CreationsPerIpWindow` | Tidak | `01:00:00` | Panjang jendela waktu itu |
+| `Business__FailedLoginsPerIp` | Tidak | `30` | Kode salah per IP dalam satu jendela waktu. Kode yang benar tidak dihitung |
+| `Business__FailedLoginsWindow` | Tidak | `00:15:00` | Panjang jendela waktu itu |
+| `Business__RowsPerBusiness` | Tidak | `1000` | Invoice, PO, dan baris kas di satu usaha nyata |
+| `Business__RunsPerDay` | Tidak | `10` | Jalan agen per usaha nyata per hari, menurut zona waktu usahanya |
+| `Business__SharedRunsPerDay` | Tidak | `40` | Jalan agen untuk semua usaha nyata bersama-sama per hari UTC. Sisa `Demo__RunsPerDay` selalu tersedia untuk demo |
 | `Gemini__Models__0__Name` | Tidak | `gemini-3.5-flash-lite` | Model utama. Cadangannya `Gemini__Models__1__Name` |
 
 Simpan rahasia di pengaturan server, bukan di repo atau di image.
@@ -44,4 +52,6 @@ docker run -p 8080:8080 -v kaz-keys:/keys --env-file .env kaz
 - Jalankan **satu** container saja. Antrean agen, antrean pemeriksaan ulang, dan hitungan sesi per IP ada di memori.
 - Saat aplikasi mulai, run yang terputus ditandai gagal dan bisa dicoba lagi dari halaman.
 - Hitungan sesi per IP kembali ke nol saat aplikasi dimulai ulang. Hitungan jalan agen tersimpan di database.
-- Pengunjung di satu jaringan kampus atau kantor bisa terlihat sebagai satu IP. Naikkan `Demo__SessionsPerIp` jika diperlukan.
+- Pengunjung di satu jaringan kampus atau kantor bisa terlihat sebagai satu IP. Naikkan `Demo__SessionsPerIp` dan `Business__FailedLoginsPerIp` jika diperlukan.
+- Hitungan kode salah ada di memori, jadi mulai dari nol setelah aplikasi hidup lagi. Kode aksesnya 100 bit, jadi tetap tidak bisa ditebak.
+- Kode akses yang hilang tidak bisa dikembalikan, juga oleh pengelola server. Database hanya menyimpan hash-nya.

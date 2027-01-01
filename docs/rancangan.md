@@ -80,6 +80,8 @@ Setiap `POST /api/demo-session` membuat usaha demo baru yang berlaku 12 jam. Ses
 
 Pembuatan sesi dibatasi per IP, dan jalan agen dibatasi per sesi dan per hari untuk seluruh aplikasi. Membaca balasan pelanggan ikut dihitung, sedangkan usulan aturan tidak. Semua angkanya ada di bagian `Demo` di konfigurasi, dan penjelasannya di [deploy.md](deploy.md).
 
+Usaha nyata tidak ikut dihapus pembersih itu, dan batasnya berbeda. Lihat [Usaha nyata](#usaha-nyata).
+
 ### Pemeriksaan ulang otomatis
 
 **Prototipe di branch `ai/pemicu-agen`, belum ditinjau tim.** Agen memeriksa ulang sendiri setelah pemilik menambah invoice, PO, atau perkiraan kas, dan setelah menandai "Sudah dibayar".
@@ -90,6 +92,7 @@ Pembuatan sesi dibatasi per IP, dan jalan agen dibatasi per sesi dan per hari un
 
 - Setelah pemilik menolak aksi, pemeriksaan dilewati sampai pemilik memilih aturan atau menyusun rencana baru.
 - Jika agen lain sedang berjalan, pemeriksaan ditunda, lalu dilakukan sekali setelah agen itu selesai. Hanya perubahan data dari pemilik yang mengisi antrean, jadi agen tidak bisa memicu dirinya sendiri. Run otomatis yang gagal tidak diulang.
+- Di usaha nyata, menjawab perkiraan yang lewat dan mengubah target juga memicu pemeriksaan.
 - Batas per sesi dan per hari tetap berlaku. Jika habis, halaman menampilkan kekurangan kas dari mesin kas, tanpa memanggil LLM.
 - Jika rencana baru menggantikan rencana yang sudah disetujui sebagian, halaman memberi tahu bahwa persetujuan lama tidak berlaku. Agen tetap hanya mengusulkan.
 - Batasnya: pemeriksaan yang masih menunggu hilang jika aplikasi mati. Kas dihitung lagi pada perubahan data berikutnya.
@@ -156,27 +159,44 @@ Batasnya: hanya nama yang ada di database yang dikenali. Singkatan, salah ketik,
 2. `POST /api/cash-entries` menambah perkiraan kas. Kas nyata tidak bisa diisi lewat form.
 3. `POST /api/invoices/{id}/paid` dan `POST /api/purchase-orders/{id}/paid` mencatat pembayaran setelah pemilik mengonfirmasi di halaman.
 
-- Semua isian diperiksa di server. Batasnya 50 data tambahan per sesi (`Demo:RowsPerSession`), dihitung bergantian sehingga permintaan bersamaan tidak bisa melewatinya. Pembayaran tidak memakai jatah ini.
+- Semua isian diperiksa di server. Batasnya 50 data tambahan per sesi (`Demo:RowsPerSession`), dihitung bergantian sehingga permintaan bersamaan tidak bisa melewatinya. Pembayaran tidak memakai jatah ini. Usaha nyata punya [batas sendiri](#usaha-nyata).
 - Status `Paid` dan kas nyata disimpan dalam satu transaksi. Invoice dicatat sebesar sisa tagihan, PO sebesar nominal penuh.
-- Tanggal kas nyata selalu "hari ini" menurut data, yaitu awal proyeksi mesin kas, bukan jam server. Tanggal lain akan menggeser awal proyeksi dan membuang perkiraan sebelum tanggal itu.
+- Tanggal pembayaran selalu "hari ini" dari `CashData.Today`, yaitu awal proyeksi mesin kas. Di demo itu tanggal catatan kas nyata terakhir, bukan jam server. Tanggal lain akan menggeser awal proyeksi dan membuang perkiraan sebelum tanggal itu.
 - Perubahan status hanya berhasil dari `Open`, jadi klik kedua dijawab 409 dan kas tidak dicatat dua kali.
 - Agen tidak punya tool untuk menambah data atau mencatat pembayaran, tetapi perubahan data bisa memulai [pemeriksaan ulang otomatis](#pemeriksaan-ulang-otomatis). Jika rencana lama tidak bisa dihitung lagi dan agen tidak berjalan, halaman meminta pemilik menyusun ulang.
 - **Belum tersedia:** pencatatan pembayaran sebagian dan pembatalan pembayaran. PO yang aksi bayar separuhnya sudah dijalankan tidak punya tombol "Sudah dibayar", dan server menjawab 409, supaya nominal penuh tidak tercatat keliru.
 
+## Usaha nyata
+
+**Prototipe di branch `ai/usaha-nyata`, belum ditinjau tim.** Pemilik grosir bisa memakai KaZ untuk usahanya sendiri. Mode demo tidak berubah.
+
+1. `POST /api/business` membuat usaha yang berisi saldo kas dan satu target saja. Jawabannya kode akses acak 20 karakter (100 bit) yang tampil sekali. Database hanya menyimpan hash SHA-256.
+2. `POST /api/business/session` menukar kode dengan token 12 jam, sama seperti token demo.
+3. `GET /api/business` memberi hari ini, perkiraan yang lewat, dan keadaan target. Halaman membacanya lebih dulu.
+4. `DELETE /api/business` menghapus usaha milik token itu beserta semua datanya, setelah pemilik mengetik nama usahanya. Cara hapusnya sama dengan pembersih demo. Ditolak selama agen berjalan.
+
+- **Data pribadi:** tidak ada isian email atau nomor HP. Form awal mewajibkan centang "Saya memakai nama samaran, bukan data pribadi asli". Pembuatan usaha baru bisa ditutup lewat `Business:IsCreationOpen`.
+- **Hari ini:** `CashData.Today` dipakai mesin kas, agen, form, dan pembayaran. Usaha nyata memakai jam server di zona usahanya: WIB +7, WITA +8, WIT +9. Selisihnya tetap, jadi tidak bergantung pada zona waktu server.
+- **Perkiraan yang lewat:** halaman bertanya "Sudah terjadi?". Pemilik mencatatnya sebagai kas nyata dengan nominal dan tanggal sebenarnya, memindahkan tanggal, atau menghapusnya. Sebelum dijawab, kas keluar tetap dihitung hari ini dan kas masuk tidak dihitung, supaya kas tidak terlihat lebih besar dari kenyataan.
+- **Target:** mengubah target membatalkan rencana yang belum dijalankan beserta persetujuannya. Setelah tanggalnya lewat dan semua perkiraan sampai tanggal itu dijawab, kode mencatat kas akhir dan hasilnya, lalu meminta target baru. Kas akhir hanya dari kas nyata sampai tanggal target.
+- **Batas agen:** 10 kali per usaha per hari di zona usahanya. Semua usaha nyata bersama-sama paling banyak 40 dari 100 kali per hari, jadi demo selalu punya sedikitnya 60.
+- **Percobaan masuk:** 30 kode salah per IP dalam 15 menit. Kode yang benar tidak dihitung.
+- **Belum tersedia:** mengganti kode akses, mengoreksi kas nyata yang salah catat, dan sisa hari stok yang berkurang sendiri. Angka stok tetap seperti saat PO dicatat, jadi perkiraan "stok habis" makin meleset setiap hari.
+
 ## Skema database
 
-Rancangan awalnya 16 tabel. Sekarang juga ada 16: 15 dari rancangan itu, ditambah `agent_usage` untuk batas harian. `users` dan kolom `approvals.user_id` belum ada karena demo tidak memakai login. Semua tabel data usaha memiliki `business_id`, walaupun tidak selalu ditulis di kolom penting.
+Rancangan awalnya 16 tabel. Sekarang juga ada 16: 15 dari rancangan itu, ditambah `agent_usage` untuk batas harian. `users` dan kolom `approvals.user_id` belum ada karena demo tidak memakai login dan usaha nyata memakai kode akses. Semua tabel data usaha memiliki `business_id`, walaupun tidak selalu ditulis di kolom penting.
 
 | Tabel | Kolom penting |
 | --- | --- |
-| `businesses` | id, name, is_demo, expires_at |
+| `businesses` | id, name, is_demo, expires_at, time_zone, access_code_hash. Dua kolom terakhir hanya untuk usaha nyata, dan constraint melarang usaha nyata punya expires_at |
 | `users` | id, business_id, email, password_hash |
 | `customers` | id, name, email, avg_days_late |
 | `suppliers` | id, name, email, allows_partial_payment |
 | `invoices` | id, customer_id, amount, paid_amount, due_date, promised_date, status |
 | `purchase_orders` | id, supplier_id, amount, pay_date, stock_days_left, is_best_seller, is_shipped, status |
 | `cash_entries` | id, entry_date, amount, direction, category, is_forecast, certainty |
-| `cash_goals` | id, description, target_date, minimum_cash, status |
+| `cash_goals` | id, description, target_date, minimum_cash, status, final_cash, closed_at |
 | `owner_rules` | id, customer_id, supplier_id, rule_type, reason, valid_until |
 | `plans` | id, goal_id, version, projected_cash, explanation, status |
 | `plan_actions` | id, plan_id, action_type, target_id, cash_impact, certainty, payload, status, idempotency_key |
@@ -185,7 +205,7 @@ Rancangan awalnya 16 tabel. Sekarang juga ada 16: 15 dari rancangan itu, ditamba
 | `inbound_messages` | id, invoice_id, body, proposed_date, confirmed_at |
 | `agent_runs` | id, goal_id, trigger, status, started_at, finished_at |
 | `agent_steps` | id, run_id, step_no, tool_name, input, output, duration_ms, token_count, model |
-| `agent_usage` | day, run_count. Tidak punya `business_id`, karena berlaku untuk seluruh aplikasi |
+| `agent_usage` | day, run_count, business_run_count. Tidak punya `business_id`, karena berlaku untuk seluruh aplikasi |
 
 - Jenis aksi: `COLLECT_INVOICE`, `POSTPONE_PO`, `PARTIAL_PAY_PO`.
 - Status aksi: `PENDING`, `APPROVED`, `REJECTED`, `EXECUTED`, `FAILED`. `FAILED` belum dipakai, karena aksi yang tidak lolos pemeriksaan tidak dijalankan.
@@ -195,6 +215,7 @@ Rancangan awalnya 16 tabel. Sekarang juga ada 16: 15 dari rancangan itu, ditamba
 **Dibuat:**
 
 - Sesi demo tanpa login dengan data terpisah
+- Usaha nyata dengan kode akses (prototipe, lihat [Usaha nyata](#usaha-nyata))
 - Proyeksi dan simulasi
 - Tiga jenis aksi
 - Persetujuan
