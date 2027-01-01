@@ -8,13 +8,15 @@ interface Props {
   client: Client
   records: Records
   today: string
+  isDemo: boolean
   onChanged: () => Promise<unknown>
 }
 
 /** Daftar data yang dibaca agen, beserta form tambah dan tombol "Sudah dibayar". */
-export function RecordBook({ client, records, today, onChanged }: Props) {
+export function RecordBook({ client, records, today, isDemo, onChanged }: Props) {
   const { invoices, purchaseOrders, cashEntries } = records
-  const shared = { client, today, onChanged }
+  const todayText = `${shortDate(today, true)}, ${isDemo ? 'hari ini menurut data Anda' : 'hari ini'}`
+  const shared = { client, todayText, onChanged }
   const form = (close: () => void, onSaved: (message: string) => Promise<void>) => ({ client, today, onSaved, onCancel: close })
   return (
     <section id="catatan" className="records" aria-labelledby="records-title">
@@ -24,6 +26,7 @@ export function RecordBook({ client, records, today, onChanged }: Props) {
         title="Invoice pelanggan"
         note="Belum dihitung di kas sampai ditagih lewat rencana atau dibayar."
         addLabel="Tambah invoice"
+        empty={invoices.length === 0 && 'Belum ada invoice.'}
         onChanged={onChanged}
         form={(close, onSaved) => <InvoiceForm {...form(close, onSaved)} invoices={invoices} />}
       >
@@ -36,6 +39,7 @@ export function RecordBook({ client, records, today, onChanged }: Props) {
         title="PO ke supplier"
         note="Dihitung sebagai kas keluar pada tanggal bayarnya."
         addLabel="Tambah PO"
+        empty={purchaseOrders.length === 0 && 'Belum ada PO.'}
         onChanged={onChanged}
         form={(close, onSaved) => <PurchaseOrderForm {...form(close, onSaved)} purchaseOrders={purchaseOrders} />}
       >
@@ -48,6 +52,7 @@ export function RecordBook({ client, records, today, onChanged }: Props) {
         title="Kas masuk dan keluar"
         note="Di luar invoice dan PO yang belum dibayar."
         addLabel="Tambah perkiraan kas"
+        empty={cashEntries.length === 0 && 'Belum ada kas masuk atau keluar.'}
         onChanged={onChanged}
         form={(close, onSaved) => <CashForm {...form(close, onSaved)} />}
       >
@@ -63,12 +68,14 @@ interface GroupProps {
   title: string
   note: string
   addLabel: string
+  /** Kalimat pengganti daftar yang masih kosong. */
+  empty: string | false
   onChanged: () => Promise<unknown>
   form: (close: () => void, onSaved: (message: string) => Promise<void>) => ReactNode
   children: ReactNode
 }
 
-function Group({ title, note, addLabel, onChanged, form, children }: GroupProps) {
+function Group({ title, note, addLabel, empty, onChanged, form, children }: GroupProps) {
   const id = useId()
   const [isAdding, setIsAdding] = useState(false)
   const [saved, setSaved] = useState<string | null>(null)
@@ -83,7 +90,7 @@ function Group({ title, note, addLabel, onChanged, form, children }: GroupProps)
     <section className="panel record-group" aria-labelledby={id}>
       <h3 id={id}>{title}</h3>
       <p className="small">{note}</p>
-      <ul>{children}</ul>
+      {empty ? <p>{empty}</p> : <ul>{children}</ul>}
       {saved && (
         <p role="status" tabIndex={-1} ref={focusOnMount}>
           {saved}
@@ -114,11 +121,11 @@ const focusOnMount = (element: HTMLElement | null) => element?.focus()
 
 interface RowProps {
   client: Client
-  today: string
+  todayText: string
   onChanged: () => Promise<unknown>
 }
 
-function InvoiceRow({ invoice, client, today, onChanged }: RowProps & { invoice: Invoice }) {
+function InvoiceRow({ invoice, client, todayText, onChanged }: RowProps & { invoice: Invoice }) {
   const isPaid = invoice.status === 'Paid'
   return (
     <li className="action">
@@ -134,7 +141,7 @@ function InvoiceRow({ invoice, client, today, onChanged }: RowProps & { invoice:
         isPaid={isPaid}
         name={`invoice ${invoice.customerName}`}
         question={`${invoice.customerName} sudah membayar ${rupiah(invoice.remainingAmount)}?`}
-        effect={`Dicatat sebagai kas masuk pada ${shortDate(today, true)}, hari ini menurut data Anda. Tidak bisa dibatalkan.`}
+        effect={`Dicatat sebagai kas masuk pada ${todayText}. Tidak bisa dibatalkan.`}
         onPay={() => client.markPaid('invoices', invoice.id)}
         onChanged={onChanged}
       />
@@ -142,7 +149,7 @@ function InvoiceRow({ invoice, client, today, onChanged }: RowProps & { invoice:
   )
 }
 
-function PurchaseOrderRow({ po, client, today, onChanged }: RowProps & { po: PurchaseOrder }) {
+function PurchaseOrderRow({ po, client, todayText, onChanged }: RowProps & { po: PurchaseOrder }) {
   const isPaid = po.status === 'Paid'
   return (
     <li className="action">
@@ -163,7 +170,7 @@ function PurchaseOrderRow({ po, client, today, onChanged }: RowProps & { po: Pur
           isPaid={isPaid}
           name={`PO ${po.supplierName}`}
           question={`PO ${po.supplierName} sudah Anda bayar penuh, ${rupiah(po.amount)}?`}
-          effect={`Dicatat sebagai kas keluar pada ${shortDate(today, true)}, hari ini menurut data Anda. Tidak bisa dibatalkan.`}
+          effect={`Dicatat sebagai kas keluar pada ${todayText}. Tidak bisa dibatalkan.`}
           onPay={() => client.markPaid('purchase-orders', po.id)}
           onChanged={onChanged}
         />

@@ -1081,6 +1081,44 @@ h2 + .notice {
   border-top: 1px solid var(--line);
 }
 
+/* Kode akses dibaca dan disalin dengan tangan, jadi setiap kelompok tidak boleh terpotong. */
+.access-code {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-in);
+  background: var(--raised);
+  font-size: clamp(1.25rem, 5.5vw, 1.75rem);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  text-wrap: balance;
+  user-select: all;
+}
+
+/* Pernyataan nama samaran harus terbaca utuh, tidak dijepit setengah kolom. */
+.start .check {
+  grid-column: 1 / -1;
+}
+
+.top h1:focus-visible {
+  outline-offset: 2px;
+}
+
+h2 + .measure {
+  margin-top: 0.5rem;
+}
+
+.slip .code-input {
+  max-width: 22rem;
+}
+
+.desk > .slip,
+.start > .slip {
+  padding: 1.25rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
 /* Halaman awal */
 .start {
   display: grid;
@@ -1109,7 +1147,7 @@ h2 + .notice {
   color: var(--muted);
 }
 
-.start .button-main {
+.start-intro .button {
   min-height: 3.25rem;
   padding-inline: 1.75rem;
   font-size: 1.125rem;

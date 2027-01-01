@@ -49,7 +49,7 @@ export interface Plan {
 
 export interface Dashboard {
   businessName: string
-  goal: { description: string; targetDate: string; minimumCash: number }
+  goal: Goal
   today: string
   currentCash: number
   withoutAction: CashSummary
@@ -61,6 +61,36 @@ export interface Dashboard {
   limitWarning: string | null
   /** Rencana terbaru membatalkan persetujuan yang sudah diberikan. */
   replacedNotice: string | null
+}
+
+export type TimeZone = 'WIB' | 'WITA' | 'WIT'
+
+export interface Goal {
+  description: string
+  targetDate: string
+  minimumCash: number
+}
+
+/** Dibaca sebelum data lain, karena target yang sudah lewat tidak punya perhitungan kas. */
+export interface BusinessStatus {
+  name: string
+  isDemo: boolean
+  timeZone: TimeZone | null
+  today: string
+  /** Perkiraan kas yang tanggalnya sudah lewat dan belum dijawab. Selalu kosong di demo. */
+  pastForecasts: CashEntry[]
+  needsGoal: boolean
+  /** Tanggal target sudah lewat, tetapi hasilnya menunggu jawaban atas pastForecasts. */
+  isGoalWaiting: boolean
+  lastGoal: (Goal & { finalCash: number; isAchieved: boolean }) | null
+}
+
+export interface NewBusiness {
+  name: string
+  timeZone: TimeZone
+  currentCash: number
+  goal: Goal
+  usesAliases: boolean
 }
 
 export interface DailyCash {
@@ -180,16 +210,23 @@ async function request<T>(path: string, token?: string, init: RequestInit = {}):
     if (init.signal?.aborted) throw error
     throw new ApiError('Server tidak bisa dihubungi. Periksa koneksi internet, lalu coba lagi.', 0)
   }
+  if (response.status === 204) return undefined as T
   if (response.ok) return response.json() as Promise<T>
 
   const problem = (await response.json().catch(() => null)) as { detail?: string } | null
   throw new ApiError(problem?.detail ?? `Server gagal menjawab (kode ${response.status}). Coba lagi.`, response.status)
 }
 
-const post = <T>(path: string, token?: string, body?: unknown) =>
-  request<T>(path, token, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
+const send = <T>(method: string, path: string, token?: string, body?: unknown) =>
+  request<T>(path, token, { method, body: body === undefined ? undefined : JSON.stringify(body) })
+const post = <T>(path: string, token?: string, body?: unknown) => send<T>('POST', path, token, body)
 
 export const createDemoSession = () => post<{ accessToken: string }>('demo-session').then((s) => s.accessToken)
+
+export const loginWithCode = (code: string) => post<{ accessToken: string }>('business/session', undefined, { code }).then((s) => s.accessToken)
+/** Kode akses hanya ada di jawaban ini. */
+export const createBusiness = (business: NewBusiness) => post<{ accessCode: string }>('business', undefined, business).then((b) => b.accessCode)
+export const getBusinessOptions = (signal: AbortSignal) => request<{ isCreationOpen: boolean }>('business/options', undefined, { signal })
 
 /** Semua panggilan untuk satu sesi. Token yang ditolak server dilaporkan lewat onExpired. */
 export function createClient(token: string, onExpired: () => void) {
@@ -202,6 +239,21 @@ export function createClient(token: string, onExpired: () => void) {
     }
   }
   return {
+    getStatus: async (signal?: AbortSignal) => {
+      try {
+        return await guard(request<BusinessStatus>('business', token, { signal }))
+      } catch (error) {
+        // Token masih sah, tetapi usahanya sudah dihapus, misalnya lewat tab lain.
+        if (error instanceof ApiError && error.status === 404) onExpired()
+        throw error
+      }
+    },
+    setGoal: (goal: Goal) => guard(send<{ id: string }>('PUT', 'business/goal', token, goal)),
+    deleteBusiness: (name: string) => guard(send<void>('DELETE', 'business', token, { name })),
+    forecastHappened: (id: string, amount: number, date: string) =>
+      guard(post<{ id: string }>(`cash-entries/${id}/happened`, token, { amount, date })),
+    moveForecast: (id: string, date: string) => guard(send<{ id: string }>('PUT', `cash-entries/${id}/date`, token, { date })),
+    removeForecast: (id: string) => guard(send<{ id: string }>('DELETE', `cash-entries/${id}`, token)),
     getDashboard: (signal?: AbortSignal) => guard(request<Dashboard>('dashboard', token, { signal })),
     getRecords: async (signal?: AbortSignal): Promise<Records> => {
       const [invoices, purchaseOrders, cashEntries] = await guard(

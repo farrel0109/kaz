@@ -1,6 +1,8 @@
-import { type FormEvent, type ReactNode, useId, useState } from 'react'
+import { type FormEvent, useState } from 'react'
 import type { CashEntry, Client, Invoice, PurchaseOrder } from './api'
-import { certaintyText, parseRupiah, plainNumber, rupiah } from './format'
+import { Amount, Check, Field, Slip } from './Form'
+import { BAD_AMOUNT, NAME_LENGTH, readForm } from './formData'
+import { certaintyText, parseRupiah, rupiah } from './format'
 import { useSend } from './useSend'
 
 interface FormProps {
@@ -11,8 +13,6 @@ interface FormProps {
 }
 
 const NEW = 'new'
-const BAD_AMOUNT = 'Tulis nominal dalam rupiah tanpa koma, misalnya 7.000.000.'
-const NAME_LENGTH = 60
 
 export function InvoiceForm({ client, onSaved, onCancel, invoices }: FormProps & { invoices: Invoice[] }) {
   const customers = unique(invoices.map((i) => [i.customerId, i.customerName]))
@@ -21,7 +21,7 @@ export function InvoiceForm({ client, onSaved, onCancel, invoices }: FormProps &
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const { text, whole } = read(event.currentTarget)
+    const { text, whole } = readForm(event.currentTarget)
     const amount = parseRupiah(text('amount'))
     if (amount === null) return setError(BAD_AMOUNT)
     const newCustomer = customerId === NEW ? { name: text('name'), avgDaysLate: whole('avgDaysLate') } : null
@@ -55,7 +55,7 @@ export function PurchaseOrderForm({ client, onSaved, onCancel, purchaseOrders }:
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const { text, whole, isChecked } = read(event.currentTarget)
+    const { text, whole, isChecked } = readForm(event.currentTarget)
     const amount = parseRupiah(text('amount'))
     if (amount === null) return setError(BAD_AMOUNT)
     const newSupplier = supplierId === NEW ? { name: text('name'), allowsPartialPayment: isChecked('allowsPartialPayment') } : null
@@ -99,7 +99,7 @@ export function CashForm({ client, today, onSaved, onCancel }: FormProps) {
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const { text } = read(event.currentTarget)
+    const { text } = readForm(event.currentTarget)
     const amount = parseRupiah(text('amount'))
     if (amount === null) return setError(BAD_AMOUNT)
     // Pengeluaran selalu dihitung pasti, supaya kas pasti tidak terlihat lebih besar dari kenyataan.
@@ -142,89 +142,6 @@ export function CashForm({ client, today, onSaved, onCancel }: FormProps) {
   )
 }
 
-interface SlipProps {
-  title: string
-  save: string
-  isSending: boolean
-  error: string | null
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void
-  onCancel: () => void
-  children: ReactNode
-}
-
-function Slip({ title, save, isSending, error, onSubmit, onCancel, children }: SlipProps) {
-  const id = useId()
-  return (
-    <form className="slip" onSubmit={onSubmit} aria-labelledby={id}>
-      <h4 id={id}>{title}</h4>
-      <div className="fields">{children}</div>
-      <p className="notice" role="alert" hidden={!error}>
-        {error}
-      </p>
-      <div className="buttons">
-        <button type="submit" className="button button-main" disabled={isSending}>
-          {isSending ? 'Menyimpan…' : save}
-        </button>
-        <button type="button" className="button button-plain" disabled={isSending} onClick={onCancel}>
-          Batal
-        </button>
-      </div>
-    </form>
-  )
-}
-
-interface FieldProps {
-  label: string
-  hint?: string
-  children: (id: string, hintId: string | undefined) => ReactNode
-}
-
-function Field({ label, hint, children }: FieldProps) {
-  const id = useId()
-  const hintId = hint && `${id}-hint`
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      {children(id, hintId)}
-      {hint && (
-        <p id={hintId} className="small">
-          {hint}
-        </p>
-      )}
-    </div>
-  )
-}
-
-function Amount() {
-  return (
-    <Field label="Nominal (Rp)">
-      {(id) => (
-        <input
-          id={id}
-          name="amount"
-          inputMode="numeric"
-          placeholder="7.000.000"
-          autoComplete="off"
-          required
-          onBlur={(event) => {
-            const amount = parseRupiah(event.target.value)
-            if (amount !== null) event.target.value = plainNumber(amount)
-          }}
-        />
-      )}
-    </Field>
-  )
-}
-
-function Check({ name, label }: { name: string; label: string }) {
-  return (
-    <label className="check">
-      <input type="checkbox" name={name} />
-      {label}
-    </label>
-  )
-}
-
 interface PartyProps {
   label: string
   newLabel: string
@@ -251,9 +168,3 @@ function Party({ label, newLabel, parties, value, onChange }: PartyProps) {
 }
 
 const unique = (parties: [string, string][]) => [...new Map(parties)].sort((a, b) => a[1].localeCompare(b[1], 'id'))
-
-function read(form: HTMLFormElement) {
-  const data = new FormData(form)
-  const text = (name: string) => String(data.get(name) ?? '').trim()
-  return { text, whole: (name: string) => Number(text(name)), isChecked: (name: string) => data.has(name) }
-}

@@ -1,4 +1,6 @@
-import type { DailyCash } from './api'
+import { useEffect, useState } from 'react'
+import { type DailyCash, getBusinessOptions } from './api'
+import { LoginForm, NewBusinessForm } from './BusinessForms'
 import { CashChart } from './CashChart'
 import { rupiah, shortDate, signedRupiah } from './format'
 
@@ -22,10 +24,25 @@ const targetDate = days[days.length - 1].date
 interface Props {
   isOpening: boolean
   notice: string | null
-  onOpen: () => void
+  onOpenDemo: () => void
+  onCreated: (code: string) => void
+  onLoggedIn: (token: string) => void
 }
 
-export function StartPage({ isOpening, notice, onOpen }: Props) {
+export function StartPage({ isOpening, notice, onOpenDemo, onCreated, onLoggedIn }: Props) {
+  const [form, setForm] = useState<'create' | 'login' | null>(null)
+  const [isCreationOpen, setIsCreationOpen] = useState(true)
+
+  useEffect(() => {
+    const abort = new AbortController()
+    // Jika gagal dibaca, tombolnya tetap ada dan server yang menolak.
+    getBusinessOptions(abort.signal).then(
+      (options) => setIsCreationOpen(options.isCreationOpen),
+      () => {},
+    )
+    return () => abort.abort()
+  }, [])
+
   return (
     <main className="start">
       <div className="start-intro">
@@ -35,37 +52,54 @@ export function StartPage({ isOpening, notice, onOpen }: Props) {
           KaZ menyusun siapa yang ditagih dan PO mana yang ditunda supaya kas cukup pada waktunya. Setiap aksi menunggu
           keputusan Anda.
         </p>
-        <button type="button" className="button button-main" onClick={onOpen} disabled={isOpening}>
-          {isOpening ? 'Menyiapkan demo…' : 'Coba demo'}
-        </button>
-        <p className="small">Tanpa login. Semua nama dan angka fiktif.</p>
+        <div className="buttons">
+          <button type="button" className="button button-main" onClick={onOpenDemo} disabled={isOpening}>
+            {isOpening ? 'Menyiapkan demo…' : 'Coba demo'}
+          </button>
+          {isCreationOpen && (
+            <button type="button" className="button" aria-expanded={form === 'create'} onClick={() => setForm('create')}>
+              Mulai untuk usaha saya
+            </button>
+          )}
+          <button type="button" className="button" aria-expanded={form === 'login'} onClick={() => setForm('login')}>
+            Masuk dengan kode
+          </button>
+        </div>
+        <p className="small">
+          Demo langsung terbuka, semua nama dan angkanya fiktif.{' '}
+          {isCreationOpen ? 'Usaha Anda sendiri dibuka dengan kode, tanpa email atau nomor HP.' : 'Pembuatan usaha baru sedang ditutup.'}
+        </p>
         <p className="notice" role="alert" hidden={!notice}>
           {notice}
         </p>
       </div>
 
-      <section className="panel example" aria-labelledby="example-title">
-        <h2 id="example-title">
-          Kasus di demo, {start} sampai {shortDate(targetDate)}
-        </h2>
-        <CashChart days={days} baseline={null} realCash={openingCash} targetDate={targetDate} minimumCash={0} active={targetDate} />
-        <dl className="sums">
-          <div>
-            <dt>Kas hari ini</dt>
-            <dd>{rupiah(openingCash)}</dd>
-          </div>
-          {example.map(({ label, flows: own }) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{signedRupiah(own.reduce((sum, [, amount]) => sum + amount, 0))}</dd>
+      {form === 'create' && <NewBusinessForm onCreated={onCreated} onCancel={() => setForm(null)} />}
+      {form === 'login' && <LoginForm onOpen={onLoggedIn} onCancel={() => setForm(null)} />}
+      {form === null && (
+        <section className="panel example" aria-labelledby="example-title">
+          <h2 id="example-title">
+            Kasus di demo, {start} sampai {shortDate(targetDate)}
+          </h2>
+          <CashChart days={days} baseline={null} realCash={openingCash} targetDate={targetDate} minimumCash={0} active={targetDate} />
+          <dl className="sums">
+            <div>
+              <dt>Kas hari ini</dt>
+              <dd>{rupiah(openingCash)}</dd>
             </div>
-          ))}
-          <div className="sums-total">
-            <dt>Sisa kas</dt>
-            <dd className="is-short">{rupiah(days[days.length - 1].cash)}</dd>
-          </div>
-        </dl>
-      </section>
+            {example.map(({ label, flows: own }) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{signedRupiah(own.reduce((sum, [, amount]) => sum + amount, 0))}</dd>
+              </div>
+            ))}
+            <div className="sums-total">
+              <dt>Sisa kas</dt>
+              <dd className="is-short">{rupiah(days[days.length - 1].cash)}</dd>
+            </div>
+          </dl>
+        </section>
+      )}
     </main>
   )
 }

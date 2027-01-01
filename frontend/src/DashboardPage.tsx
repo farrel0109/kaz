@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ActionCard } from './ActionCard'
-import { type AgentRun, type Client, type Dashboard, messageOf, type Plan, type PlanAction, type Projection, type Records } from './api'
+import { type AgentRun, type BusinessStatus, type Client, type Dashboard, messageOf, type Plan, type PlanAction, type Projection, type Records } from './api'
 import { countedActions } from './cashDays'
 import { CashPanel } from './CashPanel'
+import { DeleteBusiness } from './DeleteBusiness'
 import { ExecutePlan } from './ExecutePlan'
 import { rupiah, shortDate } from './format'
+import { GoalForm } from './GoalForm'
+import { PastForecasts } from './PastForecasts'
 import { Rail } from './Rail'
 import { RecordBook } from './RecordBook'
 import { RunLog } from './RunLog'
@@ -13,11 +16,14 @@ const RECHECK_POLL_MS = 1000
 
 interface Props {
   client: Client
-  onLeave: () => void
+  onLeave: (message: string | null) => void
 }
 
 export function DashboardPage({ client, onLeave }: Props) {
+  const [status, setStatus] = useState<BusinessStatus | null>(null)
+  /** Kosong selama target sudah lewat dan belum ada target baru. */
   const [data, setData] = useState<Dashboard | null>(null)
+  const [isEditingGoal, setIsEditingGoal] = useState(false)
   const [records, setRecords] = useState<Records | null>(null)
   const [projections, setProjections] = useState<Projections>({ withoutAction: null, withPlan: null })
   const [error, setError] = useState<string | null>(null)
@@ -26,14 +32,17 @@ export function DashboardPage({ client, onLeave }: Props) {
   const [failure, setFailure] = useState<{ message: string; canRetry: boolean } | null>(null)
   const resultRef = useRef<HTMLHeadingElement>(null)
   const logRef = useRef<HTMLHeadingElement>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
       try {
-        const [next, nextRecords] = await Promise.all([client.getDashboard(signal), client.getRecords(signal)])
-        const nextProjections = await loadProjections(client, next, nextRecords, signal)
+        const nextStatus = await client.getStatus(signal)
+        const isGoalOver = nextStatus.needsGoal || nextStatus.isGoalWaiting
+        const [next, nextRecords] = await Promise.all([isGoalOver ? null : client.getDashboard(signal), client.getRecords(signal)])
+        if (next) setProjections(await loadProjections(client, next, nextRecords, signal))
         setError(null)
-        setProjections(nextProjections)
+        setStatus(nextStatus)
         setData(next)
         setRecords(nextRecords)
         return next
@@ -60,6 +69,17 @@ export function DashboardPage({ client, onLeave }: Props) {
     })
     return () => abort.abort()
   }, [load, resume])
+
+  // Usaha nyata berganti hari sendiri, jadi halaman yang lama terbuka dimuat ulang saat dilihat lagi.
+  const followsClock = status?.isDemo === false
+  useEffect(() => {
+    if (!followsClock) return
+    const refresh = () => {
+      if (document.visibilityState === 'visible') void load()
+    }
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
+  }, [followsClock, load])
 
   const adoptAutomaticRun = useEffectEvent((dashboard: Dashboard) => {
     const latest = dashboard.latestRun
@@ -117,7 +137,22 @@ export function DashboardPage({ client, onLeave }: Props) {
     if (!finished.message && !run.isAutomatic) resultRef.current?.focus()
   }
 
-  if (!data || !records) {
+  async function saveGoal() {
+    setFailure(null)
+    // Log target lama tidak berlaku untuk target yang baru dibuat.
+    if (!data) setRun(null)
+    await load()
+    setIsEditingGoal(false)
+    titleRef.current?.focus()
+  }
+
+  async function changeRecords() {
+    // Kegagalan lama belum tentu berlaku untuk data yang baru.
+    setFailure(null)
+    await load()
+  }
+
+  if (!status || !records || (!data && !status.needsGoal && !status.isGoalWaiting)) {
     return (
       <main className="page-state">
         {error ? (
@@ -132,6 +167,65 @@ export function DashboardPage({ client, onLeave }: Props) {
           <p role="status">Membuka catatan kas…</p>
         )}
       </main>
+    )
+  }
+
+  const { today, isDemo } = status
+  const pastForecasts = status.pastForecasts.length > 0 && (
+    <PastForecasts
+      client={client}
+      today={today}
+      forecasts={status.pastForecasts}
+      onChanged={async () => {
+        await changeRecords()
+        titleRef.current?.focus()
+      }}
+    />
+  )
+  const book = <RecordBook client={client} records={records} today={today} isDemo={isDemo} onChanged={changeRecords} />
+  const deletion = !isDemo && (
+    <DeleteBusiness client={client} name={status.name} onDeleted={() => onLeave('Usaha Anda dan semua datanya sudah dihapus.')} />
+  )
+  const nameLine = isDemo ? `${status.name}, data fiktif` : `${status.name}, ${shortDate(today, true)} ${status.timeZone}`
+
+  if (!data) {
+    const last = status.lastGoal
+    return (
+      <div className="app">
+        <Rail hasGoal={false} hasActions={false} onLeave={() => onLeave(null)} />
+        <main className="desk">
+          <header className="top">
+            <div>
+              <h1 tabIndex={-1} ref={titleRef}>
+                {last ? `${last.description}: target ${last.isAchieved ? 'tercapai' : 'tidak tercapai'}` : 'Tanggal target sudah lewat'}
+              </h1>
+              <p>{nameLine}</p>
+            </div>
+            {last && (
+              <dl>
+                <div>
+                  <dt>Kas nyata, {shortDate(last.targetDate, true)}</dt>
+                  <dd className={last.isAchieved ? undefined : 'is-short'}>{rupiah(last.finalCash)}</dd>
+                </div>
+                <div>
+                  <dt>Batas minimum kas</dt>
+                  <dd>{rupiah(last.minimumCash)}</dd>
+                </div>
+              </dl>
+            )}
+          </header>
+          {error && (
+            <p className="notice" role="alert">
+              {error}
+            </p>
+          )}
+          {status.isGoalWaiting && <p className="measure">Jawab dulu perkiraan di bawah. Hasil target dihitung dari kas yang benar-benar terjadi.</p>}
+          {pastForecasts}
+          {status.needsGoal && <GoalForm client={client} today={today} onSaved={saveGoal} />}
+          {book}
+          {deletion}
+        </main>
+      </div>
     )
   }
 
@@ -160,13 +254,15 @@ export function DashboardPage({ client, onLeave }: Props) {
   const hasActions = plan !== undefined && plan.actions.length > 0
   return (
     <div className="app">
-      <Rail hasActions={hasActions} onLeave={onLeave} />
+      <Rail hasGoal hasActions={hasActions} onLeave={() => onLeave(null)} />
 
       <main className="desk">
         <header className="top">
           <div>
-            <h1>{goal.description}</h1>
-            <p>{data.businessName}, data fiktif</p>
+            <h1 tabIndex={-1} ref={titleRef}>
+              {goal.description}
+            </h1>
+            <p>{nameLine}</p>
           </div>
           <dl>
             <div>
@@ -178,9 +274,17 @@ export function DashboardPage({ client, onLeave }: Props) {
               <dd>{rupiah(goal.minimumCash)}</dd>
             </div>
           </dl>
+          {!isDemo && !isEditingGoal && (
+            <button type="button" className="button" onClick={() => setIsEditingGoal(true)}>
+              Ubah target
+            </button>
+          )}
         </header>
 
-        <CashPanel data={data} records={records} plan={isOutdated ? undefined : plan} {...projections} headingRef={resultRef} />
+        {isEditingGoal && <GoalForm client={client} today={today} goal={goal} onSaved={saveGoal} onCancel={() => setIsEditingGoal(false)} />}
+        {pastForecasts}
+
+        <CashPanel key={`${today} ${goal.targetDate}`} data={data} records={records} plan={isOutdated ? undefined : plan} {...projections} headingRef={resultRef} />
 
         <div className={hasActions || earlierPlans.length > 0 ? 'work has-actions' : 'work'}>
           <aside id="agen" className="panel agent" aria-labelledby="log-title">
@@ -283,16 +387,8 @@ export function DashboardPage({ client, onLeave }: Props) {
           </div>
         </div>
 
-        <RecordBook
-          client={client}
-          records={records}
-          today={data.today}
-          onChanged={async () => {
-            // Kegagalan lama belum tentu berlaku untuk data yang baru.
-            setFailure(null)
-            await load()
-          }}
-        />
+        {book}
+        {deletion}
       </main>
     </div>
   )

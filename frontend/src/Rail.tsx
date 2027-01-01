@@ -8,9 +8,16 @@ const sections: { id: string; label: string; icon: IconName }[] = [
   { id: 'catatan', label: 'Catatan', icon: 'records' },
 ]
 
+interface Props {
+  /** Tanpa target yang berjalan, hanya ada bagian Catatan. */
+  hasGoal: boolean
+  hasActions: boolean
+  onLeave: () => void
+}
+
 /** Pindah antarbagian di halaman yang sama. Bagian Aksi baru ada setelah agen menyusun rencana. */
-export function Rail({ hasActions, onLeave }: { hasActions: boolean; onLeave: () => void }) {
-  const [current, setCurrent] = useState('kas')
+export function Rail({ hasGoal, hasActions, onLeave }: Props) {
+  const [current, setCurrent] = useState(hasGoal ? 'kas' : 'catatan')
 
   useEffect(() => {
     const visible = new Set<string>()
@@ -31,14 +38,14 @@ export function Rail({ hasActions, onLeave }: { hasActions: boolean; onLeave: ()
       if (element) observer.observe(element)
     }
     return () => observer.disconnect()
-  }, [hasActions])
+  }, [hasGoal, hasActions])
 
   return (
     <nav className="rail" aria-label="Bagian halaman">
       <p className="brand">KaZ</p>
       <ul>
         {sections
-          .filter(({ id }) => id !== 'aksi' || hasActions)
+          .filter(({ id }) => id === 'catatan' || (hasGoal && (id !== 'aksi' || hasActions)))
           .map(({ id, label, icon }) => (
             <li key={id}>
               <a href={`#${id}`} aria-current={current === id ? 'location' : undefined} onClick={() => setCurrent(id)}>

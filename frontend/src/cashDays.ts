@@ -36,9 +36,10 @@ export function cashEvents({ invoices, purchaseOrders, cashEntries }: Records, a
 
   add(today, 'Kas nyata sampai hari ini', realCash({ cashEntries }))
   for (const entry of cashEntries) {
-    if (entry.isForecast && entry.entryDate >= today) {
-      add(entry.entryDate, entry.category, entry.direction === 'In' ? entry.amount : -entry.amount)
-    }
+    if (!entry.isForecast) continue
+    // Sama seperti mesin kas: kas keluar yang lewat tetap dihitung hari ini, kas masuk yang lewat menunggu jawaban pemilik.
+    if (entry.entryDate >= today) add(entry.entryDate, entry.category, entry.direction === 'In' ? entry.amount : -entry.amount)
+    else if (entry.direction === 'Out') add(today, `${entry.category}, belum dijawab`, -entry.amount)
   }
 
   const actionOn = (id: string) => actions.find((a) => a.targetId === id)
