@@ -15,7 +15,7 @@ public sealed class DemoCleanupWorker(
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
-                var deleted = await scope.ServiceProvider.GetRequiredService<DemoSessionRepository>()
+                var deleted = await scope.ServiceProvider.GetRequiredService<BusinessRepository>()
                     .DeleteExpiredAsync(DateTimeOffset.UtcNow, stoppingToken);
                 if (deleted > 0) logger.LogInformation("{Count} sesi demo kedaluwarsa dihapus.", deleted);
             }

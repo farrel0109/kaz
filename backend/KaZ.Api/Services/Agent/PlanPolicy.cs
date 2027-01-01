@@ -9,8 +9,8 @@ public sealed record AgentContext(
     CashData Cash, IReadOnlyList<Customer> Customers, IReadOnlyList<Supplier> Suppliers, IReadOnlyList<OwnerRule> Rules,
     IReadOnlySet<RejectedAction> Rejected)
 {
-    /// <summary>Tanggal mulai proyeksi. AgentRepository tidak membuat context jika catatan kas nyata belum ada.</summary>
-    public DateOnly Today => CashEngine.StartDate(Cash)!.Value;
+    /// <summary>Tanggal mulai proyeksi. AgentRepository tidak membuat context jika tanggalnya belum ada.</summary>
+    public DateOnly Today => Cash.Today!.Value;
 
     /// <summary>Aksi yang pesannya sudah dikirim. Rencana berikutnya dihitung di atas aksi ini, bukan mengulanginya.</summary>
     public IReadOnlyList<ProposedAction> Sent { get; init; } = [];

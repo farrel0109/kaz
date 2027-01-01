@@ -17,9 +17,9 @@ public class DashboardService(AgentRepository repository, AgentService agent, Re
         var goal = context.Cash.Goal;
         if (CashEngine.Simulate(context.Cash, []).Projection is not { } projection) return null;
         var plans = await agent.GetPlansAsync(cancellationToken);
-        var latestRun = await repository.FindLatestPlanRunAsync(cancellationToken);
+        var latestRun = await repository.FindLatestPlanRunAsync(goal.Id, cancellationToken);
         return new DashboardResponse(
-            await repository.GetBusinessNameAsync(cancellationToken),
+            (await repository.GetBusinessAsync(cancellationToken)).Name,
             new GoalResponse(goal.Description, goal.TargetDate, goal.MinimumCash),
             context.Today,
             projection.Days[0].Cash,

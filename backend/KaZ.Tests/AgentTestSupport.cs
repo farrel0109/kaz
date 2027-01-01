@@ -64,6 +64,14 @@ internal sealed class FakeLlm(params Func<IReadOnlyList<LlmMessage>, LlmResponse
         new([new LlmToolCall(Guid.NewGuid().ToString(), tool, JsonSerializer.SerializeToElement(arguments))], "", 100, []);
 }
 
+/// <summary>Jam yang hanya maju jika diminta test.</summary>
+internal sealed class ManualClock(DateTimeOffset now) : TimeProvider
+{
+    private DateTimeOffset _now = now;
+    public override DateTimeOffset GetUtcNow() => _now;
+    public void Advance(double seconds) => _now += TimeSpan.FromSeconds(seconds);
+}
+
 /// <summary>LLM yang tidak pernah menjawab, sampai dibatalkan.</summary>
 internal sealed class HangingLlm(ILlmClient? first = null) : ILlmClient
 {

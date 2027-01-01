@@ -139,6 +139,10 @@ namespace KaZ.Api.Data.Migrations
                         .HasColumnType("date")
                         .HasColumnName("day");
 
+                    b.Property<int>("BusinessRunCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("business_run_count");
+
                     b.Property<int>("RunCount")
                         .HasColumnType("integer")
                         .HasColumnName("run_count");
@@ -199,6 +203,11 @@ namespace KaZ.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("AccessCodeHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("access_code_hash");
+
                     b.Property<DateTimeOffset?>("ExpiresAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
@@ -212,10 +221,22 @@ namespace KaZ.Api.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("name");
 
+                    b.Property<string>("TimeZone")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("time_zone");
+
                     b.HasKey("Id")
                         .HasName("pk_businesses");
 
-                    b.ToTable("businesses", (string)null);
+                    b.HasIndex("AccessCodeHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_businesses_access_code_hash");
+
+                    b.ToTable("businesses", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_businesses_kind", "CASE WHEN is_demo THEN time_zone IS NULL AND access_code_hash IS NULL ELSE time_zone IS NOT NULL AND access_code_hash IS NOT NULL AND expires_at IS NULL END");
+                        });
                 });
 
             modelBuilder.Entity("KaZ.Api.Models.CashEntry", b =>
@@ -282,10 +303,19 @@ namespace KaZ.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("business_id");
 
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("description");
+
+                    b.Property<decimal?>("FinalCash")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("final_cash");
 
                     b.Property<decimal>("MinimumCash")
                         .HasPrecision(18, 2)

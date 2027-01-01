@@ -28,7 +28,7 @@ public class ApprovalTests
     }
 
     private static ApprovalService Service(AppDbContext db) =>
-        new(new ApprovalRepository(db), new AgentRepository(db, new CashDataRepository(db)));
+        new(new ApprovalRepository(db), new AgentRepository(db, new CashDataRepository(db, TimeProvider.System)));
 
     private async Task<ServiceResult<ApprovalResponse>> ApproveAsync(PlanActionResponse action, string? hash = null, Guid? business = null)
     {

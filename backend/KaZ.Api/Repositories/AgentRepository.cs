@@ -12,11 +12,11 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
 {
     private static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(15);
 
-    /// <summary>Null jika belum ada target aktif atau catatan kas nyata.</summary>
+    /// <summary>Null jika tidak ada target aktif yang belum lewat, atau belum ada catatan kas nyata di demo.</summary>
     public async Task<AgentContext?> GetContextAsync(CancellationToken cancellationToken)
     {
         var cash = await cashData.GetForActiveGoalAsync(cancellationToken);
-        if (cash is null || CashEngine.StartDate(cash) is null) return null;
+        if (cash?.Today is not { } today || cash.Goal.TargetDate < today) return null;
 
         var executed = await (
             from action in db.PlanActions.AsNoTracking()
@@ -77,18 +77,27 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
         db.Database.BeginTransactionAsync(cancellationToken);
 
     /// <summary>Usulan aturan tidak dihitung, karena jumlahnya sudah dibatasi oleh jumlah aksi yang bisa ditolak.</summary>
-    public Task<int> CountLimitedRunsAsync(CancellationToken cancellationToken) =>
-        db.AgentRuns.CountAsync(r => r.Trigger != AgentRunTrigger.RuleProposal, cancellationToken);
+    /// <param name="since">Null menghitung sejak awal, untuk sesi demo.</param>
+    /// <param name="exceptRunId">Run yang baru dicatat dan sedang diperiksa jatahnya.</param>
+    public Task<int> CountLimitedRunsAsync(DateTimeOffset? since, Guid? exceptRunId, CancellationToken cancellationToken) =>
+        db.AgentRuns.CountAsync(r => r.Trigger != AgentRunTrigger.RuleProposal && r.Id != exceptRunId
+            && (since == null || r.StartedAt >= since), cancellationToken);
 
     /// <summary>Menambah hitungan harian dalam satu perintah, supaya permintaan bersamaan tidak melewati batas. False jika habis.</summary>
-    public async Task<bool> TryUseDailyRunAsync(DateOnly day, int limit, CancellationToken cancellationToken) =>
-        await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO agent_usage (day, run_count) SELECT {day}, 1 WHERE {limit} > 0
-            ON CONFLICT (day) DO UPDATE SET run_count = agent_usage.run_count + 1 WHERE agent_usage.run_count < {limit}
+    /// <param name="businessLimit">Batas bersama semua usaha nyata. Null untuk demo, yang hanya dibatasi limit.</param>
+    public async Task<bool> TryUseDailyRunAsync(DateOnly day, int limit, int? businessLimit, CancellationToken cancellationToken)
+    {
+        var (real, max) = businessLimit is { } value ? (1, value) : (0, int.MaxValue);
+        return await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO agent_usage (day, run_count, business_run_count) SELECT {day}, 1, {real} WHERE {limit} > 0 AND {max} > 0
+            ON CONFLICT (day) DO UPDATE
+            SET run_count = agent_usage.run_count + 1, business_run_count = agent_usage.business_run_count + {real}
+            WHERE agent_usage.run_count < {limit} AND agent_usage.business_run_count < {max}
             """, cancellationToken) == 1;
+    }
 
-    public Task<int> GetDailyRunCountAsync(DateOnly day, CancellationToken cancellationToken) =>
-        db.AgentUsage.Where(u => u.Day == day).Select(u => u.RunCount).SingleOrDefaultAsync(cancellationToken);
+    public Task<AgentUsage?> FindDailyUsageAsync(DateOnly day, CancellationToken cancellationToken) =>
+        db.AgentUsage.AsNoTracking().SingleOrDefaultAsync(u => u.Day == day, cancellationToken);
 
     /// <summary>Hanya dipanggil saat aplikasi mulai: run milik proses sebelumnya yang masih Running, di semua usaha.</summary>
     public Task<int> FailInterruptedRunsAsync(DateTimeOffset startedBefore, CancellationToken cancellationToken) =>
@@ -101,13 +110,13 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
         db.AgentRuns.FirstOrDefaultAsync(r => r.Id == runId && r.Status == AgentRunStatus.Running, cancellationToken);
 
     /// <summary>Run terakhir yang menyusun rencana. Usulan aturan dan janji bayar dijawab langsung, jadi tidak termasuk.</summary>
-    public Task<AgentRun?> FindLatestPlanRunAsync(CancellationToken cancellationToken) =>
+    public Task<AgentRun?> FindLatestPlanRunAsync(Guid goalId, CancellationToken cancellationToken) =>
         db.AgentRuns.AsNoTracking()
-            .Where(r => r.Trigger != AgentRunTrigger.RuleProposal && r.Trigger != AgentRunTrigger.PromiseProposal)
+            .Where(r => r.GoalId == goalId && r.Trigger != AgentRunTrigger.RuleProposal && r.Trigger != AgentRunTrigger.PromiseProposal)
             .OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(cancellationToken);
 
-    public Task<string> GetBusinessNameAsync(CancellationToken cancellationToken) =>
-        db.Businesses.Select(b => b.Name).SingleAsync(cancellationToken);
+    public Task<Business> GetBusinessAsync(CancellationToken cancellationToken) =>
+        db.Businesses.AsNoTracking().SingleAsync(cancellationToken);
 
     public async Task AddStepAsync(AgentRun run, int stepNo, StepRecord step, CancellationToken cancellationToken)
     {
@@ -164,8 +173,9 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
         return true;
     }
 
-    public Task<List<Plan>> GetPlansAsync(CancellationToken cancellationToken) =>
-        db.Plans.AsNoTracking().OrderByDescending(p => p.Version).ThenBy(p => p.Id).ToListAsync(cancellationToken);
+    /// <param name="goalId">Target yang aktif. Null mengambil rencana semua target.</param>
+    public Task<List<Plan>> GetPlansAsync(Guid? goalId, CancellationToken cancellationToken) =>
+        db.Plans.AsNoTracking().Where(p => goalId == null || p.GoalId == goalId).OrderByDescending(p => p.Version).ThenBy(p => p.Id).ToListAsync(cancellationToken);
 
     public Task<List<PlanAction>> GetActionsAsync(CancellationToken cancellationToken) =>
         db.PlanActions.AsNoTracking().OrderBy(a => a.IdempotencyKey).ToListAsync(cancellationToken);

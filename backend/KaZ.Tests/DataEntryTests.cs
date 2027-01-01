@@ -25,7 +25,8 @@ public class DataEntryTests
     private static Task<ServiceResult<CreatedResponse>> AddAsync(
         Guid business, Func<DataEntryService, Task<ServiceResult<CreatedResponse>>> add, int limit = 50) =>
         UseAsync(business, db => add(new DataEntryService(
-            new DataEntryRepository(db), new CashDataRepository(db), Options.Create(TestDatabase.Limits(rowsPerSession: limit)), TestDatabase.Rechecks())));
+            new DataEntryRepository(db), new CashDataRepository(db, TimeProvider.System), Options.Create(TestDatabase.Limits(rowsPerSession: limit)),
+            Options.Create(TestDatabase.RealLimits(rows: limit)), TestDatabase.Rechecks())));
 
     private static AddInvoiceRequest Invoice(string? name = "Toko Z", decimal amount = 3_000_000m, DateOnly? due = null, int late = 4) =>
         new(null, new NewCustomerRequest(name, late), amount, due ?? Jan20);
@@ -39,7 +40,7 @@ public class DataEntryTests
 
     private static async Task<(DateOnly Start, decimal AtTarget)> ProjectionAsync(Guid business)
     {
-        var projection = (await UseAsync(business, db => new CashPlanService(new CashDataRepository(db)).SimulateAsync([], default))).Projection!;
+        var projection = (await UseAsync(business, db => new CashPlanService(new CashDataRepository(db, TimeProvider.System)).SimulateAsync([], default))).Projection!;
         return (projection.Days[0].Date, projection.AtTarget.Cash);
     }
 
@@ -79,7 +80,7 @@ public class DataEntryTests
         Assert.Equal((Jan10, -10_000_000m), await ProjectionAsync(business));
         Assert.True(await UseAsync(business, db => db.CashEntries.Where(e => e.Category != "Saldo awal").AllAsync(e => e.IsForecast)));
         // Pilihan "boleh bayar sebagian" di form sampai ke mesin kas.
-        var half = await UseAsync(business, db => new CashPlanService(new CashDataRepository(db)).SimulateAsync(
+        var half = await UseAsync(business, db => new CashPlanService(new CashDataRepository(db, TimeProvider.System)).SimulateAsync(
             [new ProposedAction { Type = PlanActionType.PartialPayPo, TargetId = po.Value!.Id, Date = new DateOnly(2027, 1, 26) }], default));
         Assert.Equal(-9_000_000m, half.Projection!.AtTarget.Cash);
     }
@@ -89,7 +90,7 @@ public class DataEntryTests
         { "Nominal", s => s.AddInvoiceAsync(Invoice(amount: 0), default) },
         { "Nominal", s => s.AddInvoiceAsync(Invoice(amount: -1), default) },
         { "Nominal", s => s.AddInvoiceAsync(Invoice(amount: 0.004m), default) },
-        { "Nominal", s => s.AddPurchaseOrderAsync(Po(amount: DataEntryService.MaxAmount + 1), default) },
+        { "Nominal", s => s.AddPurchaseOrderAsync(Po(amount: InputRules.MaxAmount + 1), default) },
         { "Jatuh tempo", s => s.AddInvoiceAsync(Invoice(due: new DateOnly(2030, 1, 1)), default) },
         { "Jatuh tempo", s => s.AddInvoiceAsync(Invoice(due: default(DateOnly)), default) },
         { "Nama pelanggan", s => s.AddInvoiceAsync(Invoice("   "), default) },

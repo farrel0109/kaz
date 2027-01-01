@@ -23,7 +23,17 @@ public sealed record CashData(
     IReadOnlyList<CashEntry> Entries,
     IReadOnlyList<Invoice> Invoices,
     IReadOnlyList<PurchaseOrder> PurchaseOrders,
-    IReadOnlySet<Guid> PartialPaymentSupplierIds);
+    IReadOnlySet<Guid> PartialPaymentSupplierIds)
+{
+    /// <summary>Tanggal menurut jam server di zona waktu usaha. Null untuk demo.</summary>
+    public DateOnly? ClockToday { get; init; }
+
+    /// <summary>
+    /// Satu-satunya sumber "hari ini" untuk mesin kas, agen, form, dan pembayaran.
+    /// Demo memakai tanggal catatan kas nyata terakhir, supaya hasilnya tidak berubah setiap hari. Null jika catatannya belum ada.
+    /// </summary>
+    public DateOnly? Today => ClockToday ?? Entries.Where(e => !e.IsForecast).Max(e => (DateOnly?)e.EntryDate);
+}
 
 /// <summary>Cash menghitung semua arus. Dua angka lain hanya memakai arus dengan kepastian yang disebut.</summary>
 public sealed record DailyCash(DateOnly Date, decimal Cash, decimal CertainCash, decimal CertainAndPromisedCash);
@@ -48,7 +58,7 @@ public static class CashEngine
     /// <summary>Tanpa aksi, hasilnya adalah proyeksi kas saat ini.</summary>
     public static CashResult Simulate(CashData data, IReadOnlyList<ProposedAction> actions)
     {
-        if (StartDate(data) is not { } start) return Reject("Belum ada catatan kas nyata sebagai saldo awal.");
+        if (data.Today is not { } start) return Reject("Belum ada catatan kas nyata sebagai saldo awal.");
         var end = data.Goal.TargetDate.AddDays(DaysAfterTarget);
         if (data.Goal.TargetDate < start) return Reject("Tanggal target sudah lewat.");
         if (actions.Any(a => a is null)) return Reject("Aksi tidak boleh kosong.");
@@ -73,10 +83,6 @@ public static class CashEngine
         return new CashResult(Project(data.Goal, flows, start, end), null);
     }
 
-    /// <summary>Tanggal catatan kas nyata terakhir, bukan jam server, supaya hasil demo tidak berubah setiap hari.</summary>
-    public static DateOnly? StartDate(CashData data) =>
-        data.Entries.Where(e => !e.IsForecast).Max(e => (DateOnly?)e.EntryDate);
-
     /// <summary>Bagian yang dibayar sesuai jadwal semula saat PO dibayar separuh.</summary>
     public static decimal FirstHalf(decimal amount) => Math.Round(amount / 2, 2);
 
@@ -84,10 +90,11 @@ public static class CashEngine
 
     private static List<Flow> BaseFlows(CashData data, DateOnly start)
     {
-        // Perkiraan sebelum tanggal mulai diabaikan, karena sudah digantikan catatan kas nyata.
+        // Di demo, perkiraan sebelum tanggal mulai diabaikan karena sudah digantikan catatan kas nyata.
+        // Di usaha nyata, pemilik belum menjawab apakah itu terjadi. Kas keluar tetap dihitung, kas masuk tidak, supaya kas tidak terlihat lebih besar.
         // Pengeluaran selalu dianggap pasti, supaya kas pasti tidak terlihat lebih besar dari kenyataan.
         var entries = data.Entries
-            .Where(e => !e.IsForecast || e.EntryDate >= start)
+            .Where(e => !e.IsForecast || e.EntryDate >= start || (data.ClockToday is not null && e.Direction == CashDirection.Out))
             .Select(e => e.Direction == CashDirection.In
                 ? new Flow(Later(e.EntryDate, start), e.Amount, e.IsForecast ? e.Certainty : CashCertainty.Certain)
                 : new Flow(Later(e.EntryDate, start), -e.Amount, CashCertainty.Certain));

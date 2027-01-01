@@ -32,10 +32,15 @@ builder.Services.AddScoped<PaymentService>();
 builder.Services.AddAgent();
 builder.Services.AddHostedService<AgentWorker>();
 builder.Services.AddHostedService<RecheckWorker>();
-builder.Services.AddScoped<DemoSessionRepository>();
+builder.Services.AddScoped<BusinessRepository>();
 builder.Services.AddHostedService<DemoCleanupWorker>();
 builder.Services.AddOptions<DemoOptions>().BindConfiguration("Demo")
     .Validate(o => o.IsValid(), "Semua nilai di bagian Demo wajib diisi. Hanya RunsPerDay yang boleh 0.").ValidateOnStart();
+builder.Services.AddScoped<BusinessService>();
+builder.Services.AddScoped<GoalService>();
+builder.Services.AddSingleton<FailedLoginLimit>();
+builder.Services.AddOptions<BusinessOptions>().BindConfiguration("Business")
+    .Validate(o => o.IsValid(), "Semua nilai di bagian Business wajib diisi. Hanya SharedRunsPerDay yang boleh 0.").ValidateOnStart();
 builder.Services.AddSessionRateLimit();
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 builder.Services.Configure<GeminiOptions>(builder.Configuration.GetSection("Gemini"));

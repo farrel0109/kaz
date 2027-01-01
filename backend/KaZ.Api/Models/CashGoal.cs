@@ -4,7 +4,8 @@ public enum CashGoalStatus
 {
     Active,
     Achieved,
-    Cancelled
+    Cancelled,
+    Missed
 }
 
 public class CashGoal : IBusinessOwned
@@ -15,4 +16,8 @@ public class CashGoal : IBusinessOwned
     public DateOnly TargetDate { get; set; }
     public decimal MinimumCash { get; set; }
     public CashGoalStatus Status { get; set; }
+
+    /// <summary>Kas nyata pada tanggal target. Diisi setelah tanggalnya lewat.</summary>
+    public decimal? FinalCash { get; set; }
+    public DateTimeOffset? ClosedAt { get; set; }
 }

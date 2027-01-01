@@ -123,7 +123,7 @@ public class AgentWorkerTests
             await Task.Delay(50);
             seen = await service.GetRunAsync(run, default);
         }
-        var dashboard = await new DashboardService(new AgentRepository(db, new CashDataRepository(db)), service, TestDatabase.Rechecks()).GetAsync(default);
+        var dashboard = await new DashboardService(new AgentRepository(db, new CashDataRepository(db, TimeProvider.System)), service, TestDatabase.Rechecks()).GetAsync(default);
 
         Assert.Equal(AgentRunStatus.Running, seen.Status);
         Assert.Equal("Memeriksa piutang. 2 tagihan belum dibayar.", Assert.Single(seen.Steps).Summary);

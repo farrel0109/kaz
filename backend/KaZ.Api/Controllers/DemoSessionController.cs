@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using KaZ.Api.Data;
 using KaZ.Api.Services;
 using Microsoft.AspNetCore.Authentication.BearerToken;
@@ -20,8 +19,6 @@ public class DemoSessionController(AppDbContext db, IOptions<DemoOptions> option
     public async Task<IActionResult> Create(CancellationToken cancellationToken)
     {
         var businessId = await DemoData.CreateSessionAsync(db, options.Value.SessionLifetime, cancellationToken);
-        var identity = new ClaimsIdentity(
-            [new Claim(TokenCurrentBusiness.ClaimType, businessId.ToString())], BearerTokenDefaults.AuthenticationScheme);
-        return SignIn(new ClaimsPrincipal(identity), BearerTokenDefaults.AuthenticationScheme);
+        return SignIn(TokenCurrentBusiness.PrincipalFor(businessId), BearerTokenDefaults.AuthenticationScheme);
     }
 }

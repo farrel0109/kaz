@@ -26,13 +26,6 @@ public class RecheckTests
     private static readonly Func<IReadOnlyList<LlmMessage>, LlmResponse>[] TagihXTundaB =
         [Call("cari_piutang"), Call("cari_po"), Submit(("COLLECT_INVOICE", 7, "2027-01-24"), ("POSTPONE_PO", 6, "2027-01-27"))];
 
-    private sealed class ManualClock : TimeProvider
-    {
-        private DateTimeOffset _now = new(2026, 12, 30, 0, 0, 0, TimeSpan.Zero);
-        public override DateTimeOffset GetUtcNow() => _now;
-        public void Advance(double seconds) => _now += TimeSpan.FromSeconds(seconds);
-    }
-
     /// <summary>Satu sesi dengan pendaftaran layanan yang sama seperti aplikasi, tetapi waktunya dimajukan oleh test.</summary>
     private sealed class Session(Guid business, ServiceProvider provider, ManualClock clock, FakeLlm llm) : IAsyncDisposable
     {
@@ -42,10 +35,10 @@ public class RecheckTests
 
         public static async Task<Session> CreateAsync(FakeLlm? llm = null, DemoOptions? limits = null)
         {
-            var clock = new ManualClock();
+            var clock = new ManualClock(new DateTimeOffset(2026, 12, 30, 0, 0, 0, TimeSpan.Zero));
             llm ??= new FakeLlm(TagihXDanY);
             var services = new ServiceCollection().AddLogging().AddAgent().AddSingleton<ILlmClient>(llm).AddSingleton<TimeProvider>(clock)
-                .AddSingleton(Options.Create(limits ?? TestDatabase.Limits()))
+                .AddSingleton(Options.Create(limits ?? TestDatabase.Limits())).AddSingleton(Options.Create(TestDatabase.RealLimits()))
                 .AddScoped<DashboardService>().AddScoped<DataEntryRepository>().AddScoped<DataEntryService>()
                 .AddScoped<PaymentRepository>().AddScoped<PaymentService>();
             services.AddDbContext<AppDbContext>(o => AppDbContext.Configure(o, TestDatabase.ConnectionString!));
@@ -198,7 +191,7 @@ public class RecheckTests
     [Fact]
     public void Perubahan_selama_pemeriksaan_tidak_hilang()
     {
-        var clock = new ManualClock();
+        var clock = new ManualClock(new DateTimeOffset(2026, 12, 30, 0, 0, 0, TimeSpan.Zero));
         var queue = TestDatabase.Rechecks(clock);
         var business = Guid.NewGuid();
         queue.Add(business, DataChange.InvoiceAdded);

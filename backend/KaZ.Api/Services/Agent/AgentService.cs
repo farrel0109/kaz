@@ -15,7 +15,8 @@ public sealed record ServiceResult<T>(T? Value, string? Error = null, int Status
 }
 
 public class AgentService(
-    AgentRepository repository, AgentRunner runner, RuleProposer proposer, AgentJobQueue queue, IOptions<DemoOptions> options)
+    AgentRepository repository, AgentRunner runner, RuleProposer proposer, AgentJobQueue queue,
+    IOptions<DemoOptions> demo, IOptions<BusinessOptions> real, TimeProvider clock)
 {
     /// <summary>Langkah terakhir run yang berhenti tanpa rencana. Isinya pesan untuk pemilik.</summary>
     public const string StoppedStep = "berhenti";
@@ -91,17 +92,27 @@ public class AgentService(
     /// <summary>Alasan agen tidak bisa dijalankan lagi, atau null jika jatahnya masih ada. Tidak memakai jatah.</summary>
     public async Task<string?> FindLimitErrorAsync(CancellationToken cancellationToken)
     {
-        var limits = options.Value;
-        if (await repository.CountLimitedRunsAsync(cancellationToken) >= limits.RunsPerSession) return SessionLimit(limits);
-        return await repository.GetDailyRunCountAsync(Today, cancellationToken) >= limits.RunsPerDay ? DailyLimit : null;
+        var limit = await GetLimitAsync(cancellationToken);
+        if (await repository.CountLimitedRunsAsync(limit.Since, null, cancellationToken) >= limit.Max) return limit.Message;
+        var usage = await repository.FindDailyUsageAsync(UsageDay, cancellationToken) ?? new AgentUsage();
+        return usage.RunCount >= demo.Value.RunsPerDay || usage.BusinessRunCount >= limit.SharedPerDay ? DailyLimit : null;
     }
 
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+    /// <summary>Hari UTC, karena hitungan ini dipakai bersama oleh usaha di semua zona waktu.</summary>
+    private DateOnly UsageDay => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
 
-    private static string SessionLimit(DemoOptions limits) =>
-        $"Sesi demo ini sudah memakai {limits.RunsPerSession} kali jalan agen. Keluar, lalu mulai sesi baru.";
+    /// <param name="Since">Awal hitungan. Null untuk demo, yang dihitung per sesi.</param>
+    /// <param name="SharedPerDay">Batas bersama usaha nyata. Null untuk demo.</param>
+    private sealed record RunLimit(int Max, DateTimeOffset? Since, int? SharedPerDay, string Message);
 
-    /// <summary>Mencatat run yang memakai jatah sesi dan jatah harian. Jika salah satu habis, keduanya dibatalkan.</summary>
+    private async Task<RunLimit> GetLimitAsync(CancellationToken cancellationToken) =>
+        (await repository.GetBusinessAsync(cancellationToken)).TimeZone is { } zone
+            ? new(real.Value.RunsPerDay, BusinessClock.StartOfDay(zone, clock.GetUtcNow()), real.Value.SharedRunsPerDay,
+                $"Usaha ini sudah memakai {real.Value.RunsPerDay} kali jalan agen hari ini. Coba lagi besok.")
+            : new(demo.Value.RunsPerSession, null, null,
+                $"Sesi demo ini sudah memakai {demo.Value.RunsPerSession} kali jalan agen. Keluar, lalu mulai sesi baru.");
+
+    /// <summary>Mencatat run yang memakai jatah sesi atau usaha, dan jatah harian aplikasi. Jika salah satu habis, keduanya dibatalkan.</summary>
     /// <param name="confirm">Dijalankan di transaksi yang sama. False membatalkan run tanpa memakai jatah.</param>
     public async Task<ServiceResult<AgentRun>> TryStartLimitedAsync(
         CashGoal goal, AgentRunTrigger trigger, CancellationToken cancellationToken, Func<AgentRun, Task<bool>>? confirm = null)
@@ -110,10 +121,10 @@ public class AgentService(
         if (await repository.TryStartRunAsync(goal, trigger, cancellationToken) is not { } run)
             return ServiceResult<AgentRun>.Conflict(Busy);
         if (confirm is not null && !await confirm(run)) return ServiceResult<AgentRun>.Conflict(NotNeeded);
-        var limits = options.Value;
-        if (await repository.CountLimitedRunsAsync(cancellationToken) > limits.RunsPerSession)
-            return ServiceResult<AgentRun>.TooMany(SessionLimit(limits));
-        if (!await repository.TryUseDailyRunAsync(Today, limits.RunsPerDay, cancellationToken))
+        var limit = await GetLimitAsync(cancellationToken);
+        if (await repository.CountLimitedRunsAsync(limit.Since, run.Id, cancellationToken) >= limit.Max)
+            return ServiceResult<AgentRun>.TooMany(limit.Message);
+        if (!await repository.TryUseDailyRunAsync(UsageDay, demo.Value.RunsPerDay, limit.SharedPerDay, cancellationToken))
             return ServiceResult<AgentRun>.TooMany(DailyLimit);
         await transaction.CommitAsync(cancellationToken);
         return new(run);
@@ -242,8 +253,8 @@ public class AgentService(
 
     public async Task<List<PlanResponse>> GetPlansAsync(CancellationToken cancellationToken)
     {
-        var plans = await repository.GetPlansAsync(cancellationToken);
         var context = await repository.GetContextAsync(cancellationToken);
+        var plans = await repository.GetPlansAsync(context?.Cash.Goal.Id, cancellationToken);
         var actions = (await repository.GetActionsAsync(cancellationToken)).ToLookup(a => a.PlanId);
         var messages = await repository.GetMessagesAsync(cancellationToken);
         return plans.ConvertAll(p => ToResponse(p, actions[p.Id], context, messages));

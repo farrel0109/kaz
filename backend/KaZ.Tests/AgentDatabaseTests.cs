@@ -63,13 +63,30 @@ internal static class TestDatabase
         return businessId;
     }
 
+    /// <summary>Usaha nyata dengan data fiktif yang sama seperti demo.</summary>
+    public static Task<Guid> CreateRealBusinessAsync(
+        BusinessTimeZone zone = BusinessTimeZone.WIB, Action<IReadOnlyList<object>>? change = null) => CreateBusinessAsync(rows =>
+    {
+        var business = rows.OfType<Business>().Single();
+        (business.IsDemo, business.TimeZone, business.AccessCodeHash) = (false, zone, business.Id.ToString("N"));
+        change?.Invoke(rows);
+    });
+
     /// <summary>Batas dibuat longgar, karena hitungan harian dipakai bersama oleh semua test.</summary>
     public static DemoOptions Limits(int runsPerSession = int.MaxValue, int runsPerDay = int.MaxValue, int rowsPerSession = int.MaxValue) =>
         new() { RunsPerSession = runsPerSession, RunsPerDay = runsPerDay, RowsPerSession = rowsPerSession, RecheckDelay = TimeSpan.FromSeconds(5) };
 
-    public static AgentService Service(AppDbContext db, ILlmClient llm, DemoOptions? limits = null) => new(
-        new AgentRepository(db, new CashDataRepository(db)), new AgentRunner(llm), new RuleProposer(llm), new AgentJobQueue(),
-        Options.Create(limits ?? Limits()));
+    public static BusinessOptions RealLimits(
+        int runsPerDay = int.MaxValue, int sharedRunsPerDay = int.MaxValue, int rows = int.MaxValue, bool isCreationOpen = true) => new()
+    {
+        RunsPerDay = runsPerDay, SharedRunsPerDay = sharedRunsPerDay, RowsPerBusiness = rows, IsCreationOpen = isCreationOpen,
+        FailedLoginsPerIp = 30, FailedLoginsWindow = TimeSpan.FromMinutes(15)
+    };
+
+    public static AgentService Service(
+        AppDbContext db, ILlmClient llm, DemoOptions? limits = null, BusinessOptions? real = null, TimeProvider? clock = null) => new(
+        new AgentRepository(db, new CashDataRepository(db, clock ?? TimeProvider.System)), new AgentRunner(llm), new RuleProposer(llm), new AgentJobQueue(),
+        Options.Create(limits ?? Limits()), Options.Create(real ?? RealLimits()), clock ?? TimeProvider.System);
 
     public static RecheckQueue Rechecks(TimeProvider? clock = null, DemoOptions? limits = null) =>
         new(clock ?? TimeProvider.System, Options.Create(limits ?? Limits()));
@@ -78,7 +95,7 @@ internal static class TestDatabase
     {
         var business = new JobBusiness();
         business.Use(businessId);
-        return new PaymentService(new PaymentRepository(db), new CashDataRepository(db), business, rechecks ?? Rechecks());
+        return new PaymentService(new PaymentRepository(db), new CashDataRepository(db, TimeProvider.System), business, rechecks ?? Rechecks());
     }
 
     /// <summary>Menjalankan run sampai selesai di test, tanpa antrean latar belakang.</summary>
@@ -211,7 +228,7 @@ public class AgentDatabaseTests
         });
         await db.SaveChangesAsync();
 
-        var context = await new AgentRepository(db, new CashDataRepository(db)).GetContextAsync(default);
+        var context = await new AgentRepository(db, new CashDataRepository(db, TimeProvider.System)).GetContextAsync(default);
         var result = PlanPolicy.Evaluate(context!,
             [new() { Type = PlanActionType.CollectInvoice, TargetId = tokoY.TargetId, Date = new DateOnly(2027, 2, 15) }]);
 

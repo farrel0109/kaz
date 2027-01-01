@@ -12,7 +12,11 @@ public enum DataChange
     PurchaseOrderAdded = 2,
     CashAdded = 4,
     InvoicePaid = 8,
-    PurchaseOrderPaid = 16
+    PurchaseOrderPaid = 16,
+    ForecastHappened = 32,
+    ForecastMoved = 64,
+    ForecastRemoved = 128,
+    GoalChanged = 256
 }
 
 public enum RecheckResult

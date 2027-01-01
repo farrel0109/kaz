@@ -83,7 +83,7 @@ public class DemoLimitTests
         static async Task<bool> UseAsync(DateOnly day)
         {
             await using var db = TestDatabase.Create(null);
-            return await new AgentRepository(db, new CashDataRepository(db)).TryUseDailyRunAsync(day, 3, default);
+            return await new AgentRepository(db, new CashDataRepository(db, TimeProvider.System)).TryUseDailyRunAsync(day, 3, null, default);
         }
     }
 
@@ -93,23 +93,23 @@ public class DemoLimitTests
         var expired = await CreateFilledBusinessAsync(DateTimeOffset.UtcNow.AddMinutes(-1));
         var active = await CreateFilledBusinessAsync(DateTimeOffset.UtcNow.AddHours(1));
         var permanent = await CreateFilledBusinessAsync(null);
-        var real = await CreateFilledBusinessAsync(DateTimeOffset.UtcNow.AddMinutes(-1), isDemo: false);
+        var real = await CreateFilledBusinessAsync(null, isDemo: false);
         var running = await CreateFilledBusinessAsync(DateTimeOffset.UtcNow.AddMinutes(-1));
         Assert.Null((await StartAsync(running, TestDatabase.Limits())).Error);
         // Setiap tabel harus terisi. Tabel baru yang lupa dibersihkan akan membuat test ini gagal.
         Assert.All(await CountRowsAsync(expired), t => Assert.True(t.Count > 0, t.Table));
 
         await using (var db = TestDatabase.Create(null))
-            Assert.True(await new DemoSessionRepository(db).DeleteExpiredAsync(DateTimeOffset.UtcNow, default) >= 1);
+            Assert.True(await new BusinessRepository(db).DeleteExpiredAsync(DateTimeOffset.UtcNow, default) >= 1);
 
         Assert.All(await CountRowsAsync(expired), t => Assert.Equal((t.Table, 0), t));
         foreach (var kept in new[] { active, permanent, real, running })
             Assert.All(await CountRowsAsync(kept), t => Assert.True(t.Count > 0, t.Table));
     }
 
-    private static async Task<Guid> CreateFilledBusinessAsync(DateTimeOffset? expiresAt, bool isDemo = true)
+    internal static async Task<Guid> CreateFilledBusinessAsync(DateTimeOffset? expiresAt, bool isDemo = true)
     {
-        var business = await TestDatabase.CreateBusinessAsync();
+        var business = isDemo ? await TestDatabase.CreateBusinessAsync() : await TestDatabase.CreateRealBusinessAsync();
         await using var db = TestDatabase.Create(business);
         var goal = await db.CashGoals.SingleAsync();
         var run = new AgentRun { Id = Guid.NewGuid(), BusinessId = business, GoalId = goal.Id, Status = AgentRunStatus.Completed, StartedAt = DateTimeOffset.UtcNow };
@@ -127,13 +127,12 @@ public class DemoLimitTests
             {
                 Id = Guid.NewGuid(), BusinessId = business, CustomerId = (await db.Customers.FirstAsync()).Id, Reason = "x", ValidUntil = goal.TargetDate
             });
-        var row = await db.Businesses.SingleAsync();
-        (row.ExpiresAt, row.IsDemo) = (expiresAt, isDemo);
+        (await db.Businesses.SingleAsync()).ExpiresAt = expiresAt;
         await db.SaveChangesAsync();
         return business;
     }
 
-    private static async Task<List<(string Table, int Count)>> CountRowsAsync(Guid business)
+    internal static async Task<List<(string Table, int Count)>> CountRowsAsync(Guid business)
     {
         await using var db = TestDatabase.Create(business);
         var counts = new List<(string, int)> { ("businesses", await db.Businesses.CountAsync()) };
@@ -155,7 +154,7 @@ public class DemoLimitTests
         await db.AgentRuns.ExecuteUpdateAsync(s => s.SetProperty(r => r.StartedAt, new DateTimeOffset(2001, 1, 1, 0, 0, 0, TimeSpan.Zero)));
 
         await using (var startup = TestDatabase.Create(null))
-            Assert.True(await new AgentRepository(startup, new CashDataRepository(startup))
+            Assert.True(await new AgentRepository(startup, new CashDataRepository(startup, TimeProvider.System))
                 .FailInterruptedRunsAsync(new DateTimeOffset(2002, 1, 1, 0, 0, 0, TimeSpan.Zero), default) >= 1);
 
         var service = TestDatabase.Service(db, new FakeLlm());

@@ -41,7 +41,11 @@ public static class StepSummary
                 (DataChange.PurchaseOrderAdded, "PO baru"),
                 (DataChange.CashAdded, "perkiraan kas baru"),
                 (DataChange.InvoicePaid, "invoice yang sudah dibayar"),
-                (DataChange.PurchaseOrderPaid, "PO yang sudah dibayar")
+                (DataChange.PurchaseOrderPaid, "PO yang sudah dibayar"),
+                (DataChange.ForecastHappened, "perkiraan kas yang sudah terjadi"),
+                (DataChange.ForecastMoved, "perkiraan kas yang pindah tanggal"),
+                (DataChange.ForecastRemoved, "perkiraan kas yang dihapus"),
+                (DataChange.GoalChanged, "target baru")
             }.Where(c => change.HasFlag(c.Change)).Select(c => c.Text)
         ];
         return causes.Length switch

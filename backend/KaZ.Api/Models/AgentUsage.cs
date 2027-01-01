@@ -8,4 +8,7 @@ public class AgentUsage
 {
     public DateOnly Day { get; set; }
     public int RunCount { get; set; }
+
+    /// <summary>Bagian dari RunCount yang dipakai usaha nyata, supaya sisanya tetap tersedia untuk demo.</summary>
+    public int BusinessRunCount { get; set; }
 }

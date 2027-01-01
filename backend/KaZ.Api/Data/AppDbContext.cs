@@ -39,7 +39,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentBusine
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<Business>().HasQueryFilter(b => b.Id == CurrentBusinessId);
+        modelBuilder.Entity<Business>(business =>
+        {
+            business.HasQueryFilter(b => b.Id == CurrentBusinessId);
+            business.HasIndex(b => b.AccessCodeHash).IsUnique();
+            // Usaha nyata tidak punya masa berlaku, jadi pembersih sesi demo tidak bisa mengenainya.
+            business.ToTable(t => t.HasCheckConstraint("ck_businesses_kind", "CASE WHEN is_demo THEN time_zone IS NULL AND access_code_hash IS NULL "
+                + "ELSE time_zone IS NOT NULL AND access_code_hash IS NOT NULL AND expires_at IS NULL END"));
+        });
 
         // Foreign key ikut membawa business_id, sehingga invoice atau PO tidak bisa menunjuk data usaha lain.
         // Restrict: data induk yang masih dipakai tidak bisa dihapus. Pembersihan sesi demo harus menghapus isinya dulu.

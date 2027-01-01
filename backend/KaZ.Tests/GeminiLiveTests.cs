@@ -74,7 +74,7 @@ public class GeminiLiveTests(ITestOutputHelper output)
             return;
         }
 
-        var context = await new AgentRepository(db, new CashDataRepository(db)).GetContextAsync(default);
+        var context = await new AgentRepository(db, new CashDataRepository(db, TimeProvider.System)).GetContextAsync(default);
         var tokoYCode = new CodeNames(context!).CodeOf(tokoY.TargetId);
         await WaitForRateLimitAsync();
         clock.Restart();

@@ -31,7 +31,7 @@ public class ReplyTests
         await using var db = TestDatabase.Create(business ?? _business);
         var agent = TestDatabase.Service(db, llm, limits);
         return await work(db, agent, new ReplyService(
-            new ReplyRepository(db), new AgentRepository(db, new CashDataRepository(db)), agent, new PromiseProposer(llm)));
+            new ReplyRepository(db), new AgentRepository(db, new CashDataRepository(db, TimeProvider.System)), agent, new PromiseProposer(llm)));
     }
 
     private Task<List<PlanResponse>> PlansAsync() => UseAsync(new FakeLlm(), (_, agent, _) => agent.GetPlansAsync(default));
@@ -48,7 +48,7 @@ public class ReplyTests
     private async Task<ExecutionResponse> ApproveAndExecuteAsync(PlanResponse plan)
     {
         await using var db = TestDatabase.Create(_business);
-        var approvals = new ApprovalService(new ApprovalRepository(db), new AgentRepository(db, new CashDataRepository(db)));
+        var approvals = new ApprovalService(new ApprovalRepository(db), new AgentRepository(db, new CashDataRepository(db, TimeProvider.System)));
         foreach (var action in plan.Actions) Assert.Null((await approvals.ApproveAsync(action.Id, action.ContentHash!, default)).Error);
         var result = await approvals.ExecuteAsync(plan.Id, default);
         Assert.Null(result.Error);

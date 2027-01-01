@@ -1,3 +1,6 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication.BearerToken;
+
 namespace KaZ.Api.Data;
 
 public interface ICurrentBusiness
@@ -9,6 +12,10 @@ public interface ICurrentBusiness
 public class TokenCurrentBusiness(IHttpContextAccessor accessor) : ICurrentBusiness
 {
     public const string ClaimType = "business_id";
+
+    /// <summary>Isi token untuk satu usaha, dipakai sesi demo dan usaha nyata.</summary>
+    public static ClaimsPrincipal PrincipalFor(Guid businessId) =>
+        new(new ClaimsIdentity([new Claim(ClaimType, businessId.ToString())], BearerTokenDefaults.AuthenticationScheme));
 
     public Guid? BusinessId
     {

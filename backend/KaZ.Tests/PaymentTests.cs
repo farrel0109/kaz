@@ -31,7 +31,7 @@ public class PaymentTests
         UseAsync(business, db => db.PurchaseOrders.Where(p => p.Amount == amount).Select(p => p.Id).SingleAsync());
 
     private static Task<CashResult> SimulateAsync(Guid business, params ProposedAction[] actions) =>
-        UseAsync(business, db => new CashPlanService(new CashDataRepository(db)).SimulateAsync(actions, default));
+        UseAsync(business, db => new CashPlanService(new CashDataRepository(db, TimeProvider.System)).SimulateAsync(actions, default));
 
     private static Task<List<CashEntry>> ActualAsync(Guid business) =>
         UseAsync(business, db => db.CashEntries.Where(e => !e.IsForecast && e.Category != "Saldo awal").ToListAsync());
@@ -210,7 +210,7 @@ public class PaymentTests
         return true;
     });
 
-    private static ApprovalService Approvals(AppDbContext db) => new(new ApprovalRepository(db), new AgentRepository(db, new CashDataRepository(db)));
+    private static ApprovalService Approvals(AppDbContext db) => new(new ApprovalRepository(db), new AgentRepository(db, new CashDataRepository(db, TimeProvider.System)));
 
     private static Task<PlanResponse> LatestPlanAsync(Guid business) =>
         UseAsync(business, async db => (await TestDatabase.Service(db, new FakeLlm()).GetPlansAsync(default))[0]);
