@@ -136,7 +136,10 @@ npm run build --prefix frontend
 
 ## Hasil uji dengan Gemini asli
 
-Skenario demo lengkap dijalankan 10 kali pada 1 Januari 2027, dan **9 dari 10 selesai**. Isinya: rencana pertama, satu aksi tagih ditolak, rencana kedua dijalankan, pelanggan mundur, lalu rencana ketiga jika diperlukan. Satu percobaan gagal karena agen kehabisan 10 langkah sebelum mengajukan rencana ketiga yang lolos. Rata-rata satu skenario memakai sekitar 28.404 token.
+Skenario demo lengkap dijalankan 20 kali pada 1 Januari 2027. Isinya: rencana pertama, satu aksi tagih ditolak, rencana kedua dijalankan, pelanggan mundur, lalu rencana ketiga jika diperlukan.
+
+- **10 percobaan pertama: 9 selesai.** Satu gagal karena agen kehabisan 10 langkah sebelum mengajukan rencana ketiga yang lolos.
+- **10 percobaan setelah petunjuk tool diperbaiki: 10 selesai.** Rencana ketiga hanya diperlukan di 4 percobaan, jadi kegagalan yang sama masih mungkin muncul.
 
 Semua hasil, termasuk yang gagal, ada di [docs/uji-agen.md](docs/uji-agen.md).
 

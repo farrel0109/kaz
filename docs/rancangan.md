@@ -143,7 +143,9 @@ Batasnya: hanya nama yang ada di database yang dikenali. Singkatan, salah ketik,
 - PO barang terlaris tidak boleh ditunda atau dibayar separuh jika rencana tetap memenuhi target tanpa aksi itu. Jika terpaksa disentuh, kartunya menampilkan peringatan sisa hari stok.
 - **Bayar separuh lebih dulu (prototipe dari branch `ai/kualitas`).** PO barang terlaris tidak boleh ditunda seluruhnya jika membayar separuh pada tanggal yang sama sudah mencapai target. Aturan ini hanya berlaku jika supplier menerima bayar sebagian, pemilik tidak melarangnya, dan separuhnya belum dibayar.
 - **Kas setelah target (prototipe dari branch `ai/kualitas`).** Tanggal baru PO ditolak jika membuat kas setelah target turun di bawah batas minimum, padahal tanggal yang lebih akhir bisa mencegahnya. Kode menyarankan tanggal paling awal yang cukup. Jika semua tanggal sampai 30 hari setelah target tetap kurang, rencana diterima dengan peringatan.
-- Penolakan karena dua aturan itu menyertakan `aksi_saran`, yaitu rencana yang sama setelah diperbaiki kode. Agen tetap memilih sendiri apa yang diajukan berikutnya.
+- Penolakan karena dua aturan itu menyertakan `aksi_saran`, yaitu rencana yang sama setelah diperbaiki kode, lengkap dengan kode alasan yang benar. Agen tetap memilih sendiri apa yang diajukan berikutnya.
+- Jika aksinya tidak bisa dipakai atau agen salah mengaku mustahil, jawaban tool menyertakan `masih_bisa_dipakai`, yaitu aksi yang masih diizinkan dan menambah kas target.
+- Dua pemanggilan terakhir hanya untuk mengajukan. Jika agen memanggil tool lain di sana, kode mengingatkan rencana terakhir yang sudah lolos hitungan.
 - Aksi diberi label opsional jika target tetap tercapai tanpanya, selama aksi lain tetap berjalan.
 - Aturan yang dikonfirmasi pemilik juga berlaku untuk target berikutnya, sampai masa berlakunya habis.
 
