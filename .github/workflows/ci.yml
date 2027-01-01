@@ -64,11 +64,31 @@ jobs:
           docker network create kaz
           docker run -d --name db --network kaz -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
           for i in $(seq 30); do docker exec db pg_isready -h localhost -q && break; sleep 1; done
-          docker run -d --name app --network kaz -p 8080:8080 \
+          # TZ sengaja bukan zona Indonesia. Hari usaha tidak boleh bergantung pada zona server.
+          docker run -d --name app --network kaz -p 8080:8080 -e TZ=America/New_York \
             -e "ConnectionStrings__Default=Host=db;Database=kaz;Username=postgres" \
             -e Database__MigrateOnStartup=true kaz
           for i in $(seq 30); do curl -fs http://localhost:8080/health && break; sleep 1; done
           curl -fsS http://localhost:8080/health
           curl -fsS http://localhost:8080/ | grep -q '<div id="root">'
+      - name: Uji pergantian hari WIB, WITA, dan WIT di dalam container
+        run: |
+          docker run --rm -e TZ=America/New_York -v "$PWD/backend:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
+            dotnet test KaZ.Tests -c Release --filter FullyQualifiedName~BusinessClockTests
+      - name: Buat usaha fiktif di tiap zona dan cocokkan hari ini
+        run: |
+          api=http://localhost:8080/api/business
+          for zone in WIB:Asia/Jakarta WITA:Asia/Makassar WIT:Asia/Jayapura; do
+            place=${zone#*:}
+            before=$(TZ=$place date +%F)
+            code=$(curl -fsS $api -H 'Content-Type: application/json' -d "{\"name\":\"Grosir A\",\"timeZone\":\"${zone%%:*}\",\"currentCash\":5000000,
+              \"goal\":{\"description\":\"Uji\",\"targetDate\":\"$(date -d '+30 days' +%F)\",\"minimumCash\":0},\"usesAliases\":true}" | jq -r .accessCode)
+            token=$(curl -fsS $api/session -H 'Content-Type: application/json' -d "{\"code\":\"$code\"}" | jq -r .accessToken)
+            today=$(curl -fsS $api -H "Authorization: Bearer $token" | jq -r .today)
+            after=$(TZ=$place date +%F)
+            echo "${zone%%:*}: aplikasi $today, seharusnya $before"
+            # Dua pembanding, karena hari bisa berganti di tengah pemeriksaan.
+            [ "$today" = "$before" ] || [ "$today" = "$after" ]
+          done
       - if: failure()
         run: docker logs app
