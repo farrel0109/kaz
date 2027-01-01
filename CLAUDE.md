@@ -37,7 +37,8 @@ Untuk AI, artinya:
 
 - Boleh mengerjakan fitur pendukung, test, tampilan, dan dokumentasi atas permintaan tim.
 - Logika inti adalah `CashEngine`, `ApprovalService`, `ActionContent`, `AgentRepository`, dan isi `Services/Agent`.
-- Di branch `ai/`, logika inti boleh diubah sebagai prototipe. Prototipe itu tidak boleh masuk `main` sebelum ada izin panitia atau ditulis tim.
+- Logika inti buatan AI sudah ada di `main` dan dideklarasikan apa adanya di [docs/pemakaian-ai.md](docs/pemakaian-ai.md). Statusnya menunggu jawaban panitia. Tim akan meninjau, mengubah, atau menulis ulang bagian itu.
+- Di branch `ai/`, logika inti boleh diubah sebagai prototipe.
 - Di branch lain, jangan mengubah logika inti. Jika perubahan di sana diperlukan, berhenti dan jelaskan ke tim.
 
 ## Aturan lomba yang mengikat
