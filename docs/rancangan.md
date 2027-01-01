@@ -96,6 +96,19 @@ Usaha nyata tidak ikut dihapus pembersih itu, dan batasnya berbeda. Lihat [Usaha
 - Batas per sesi dan per hari tetap berlaku. Jika habis, halaman menampilkan kekurangan kas dari mesin kas, tanpa memanggil LLM.
 - Jika rencana baru menggantikan rencana yang sudah disetujui sebagian, halaman memberi tahu bahwa persetujuan lama tidak berlaku. Agen tetap hanya mengusulkan.
 - Batasnya: pemeriksaan yang masih menunggu hilang jika aplikasi mati. Kas dihitung lagi pada perubahan data berikutnya.
+- Jawaban supplier dan pembayaran sebagian juga memicu pemeriksaan.
+
+### Pemeriksaan pagi
+
+**Prototipe di branch `ai/harian`, belum ditinjau tim.** Hanya untuk usaha nyata. Waktu dan penyebabnya ditentukan kode, bukan LLM.
+
+1. `MorningCheckWorker` mencari usaha yang jamnya sudah lewat 06.00 di zonanya dan belum diperiksa hari itu, lalu memasukkannya ke `RecheckQueue` yang sama. Usaha yang halamannya tidak dibuka selama 7 hari dilewati. Saat dibuka lagi, usaha itu langsung diperiksa.
+2. Agen hanya berjalan jika target tidak tercapai dan tidak ada rencana yang masih sah, seperti pemeriksaan ulang lainnya. Batas harian tetap berlaku.
+3. Langkah pertama menyebut penyebabnya, misalnya "Toko X berjanji bayar kemarin, tetapi belum tercatat dibayar". Log hanya menyimpan ID dan tanggalnya. Nama dicari saat ditampilkan.
+
+- `businesses.last_morning_check_on` diisi setelah pemeriksaan selesai. Jadi server yang baru hidup siang hari tetap memeriksa sekali, dan server yang dimulai ulang tidak mengulang.
+- Target yang sudah disimpulkan mustahil tidak diserahkan ke agen lagi setiap pagi, kecuali kode menemukan bahwa target itu kini bisa dicapai.
+- Aksi yang ditolak pada hari sebelumnya, tetapi aturannya tidak pernah dipilih, tidak menahan pemeriksaan pagi.
 
 ## Tool agen
 
@@ -149,22 +162,39 @@ Batasnya: hanya nama yang ada di database yang dikenali. Singkatan, salah ketik,
 3. Kas dihitung ulang. Jika target tidak lagi tercapai, agen langsung menyusun rencana lanjutan.
 
 - Aksi yang sudah dijalankan menjadi dasar hitungan rencana lanjutan. Agen hanya mengajukan aksi tambahan, dan backend menolak aksi untuk invoice atau PO yang sama. Jadi tidak ada pihak yang menerima pesan kedua untuk hal yang sama.
-- Tagihan dengan janji bayar dihitung sebagai kas dijanjikan pada tanggal janjinya. Janji yang melewati 30 hari setelah target tidak dihitung.
+- Tagihan dengan janji bayar dihitung sebagai kas dijanjikan pada tanggal janjinya. Janji yang melewati 30 hari setelah target tidak dihitung. Janji yang tanggalnya sudah lewat juga tidak dihitung, dan tagihannya boleh ditagih lagi dengan status belum pasti.
 - Jika LLM gagal atau balasan tidak menyebut waktu yang jelas, tanggalnya diisi pemilik. Kode tidak menebak.
-- Balasan supplier belum didukung, jadi keringanan PO tetap berstatus belum pasti.
+
+## Jawaban supplier
+
+**Prototipe di branch `ai/harian`, belum ditinjau tim.** Pemilik mencatat jawaban supplier di kartu aksi PO yang sudah dijalankan. LLM tidak dipakai dan agen tidak punya jalan ke sini.
+
+| Jawaban | Akibat |
+| --- | --- |
+| Setuju menunda | `pay_date` PO berubah ke tanggal yang disepakati dan dihitung pasti. Pemilik boleh mengubah tanggalnya |
+| Setuju separuh | PO punya dua jadwal bayar: separuh di `pay_date`, sisanya di `remainder_pay_date`. Keduanya pasti |
+| Menolak | Aksi tidak dihitung lagi dan tidak bisa diajukan ulang untuk target yang sama, lalu kas diperiksa ulang |
+
+- Selama supplier belum menjawab, keringanan tetap berstatus belum pasti.
+- Kesepakatan disimpan di PO, jadi tetap berlaku setelah target berganti. PO yang jadwalnya sudah disepakati tidak diminta berubah lagi.
+- Permintaan dari target sebelumnya yang belum dijawab tampil di daftar PO. Penolakannya hanya berlaku untuk target asalnya.
+- Jawaban hanya bisa dicatat sekali. Tanggalnya harus setelah jadwal semula dan tidak sebelum hari ini.
 
 ## Data dari pemilik
 
 1. `POST /api/invoices` dan `POST /api/purchase-orders` menambah invoice atau PO, untuk pelanggan atau supplier lama maupun baru.
 2. `POST /api/cash-entries` menambah perkiraan kas. Kas nyata tidak bisa diisi lewat form.
-3. `POST /api/invoices/{id}/paid` dan `POST /api/purchase-orders/{id}/paid` mencatat pembayaran setelah pemilik mengonfirmasi di halaman.
+3. `POST /api/invoices/{id}/paid` dan `POST /api/purchase-orders/{id}/paid` mencatat pembayaran lunas atau sebagian setelah pemilik mengonfirmasi di halaman. Isinya nominal yang dibayar dan sisa yang dilihat pemilik.
 
 - Semua isian diperiksa di server. Batasnya 50 data tambahan per sesi (`Demo:RowsPerSession`), dihitung bergantian sehingga permintaan bersamaan tidak bisa melewatinya. Pembayaran tidak memakai jatah ini. Usaha nyata punya [batas sendiri](#usaha-nyata).
-- Status `Paid` dan kas nyata disimpan dalam satu transaksi. Invoice dicatat sebesar sisa tagihan, PO sebesar nominal penuh.
+- Pembayaran dan kas nyata disimpan dalam satu transaksi. Kas berubah sebesar yang dibayar, dan sisanya tetap dihitung. Status menjadi `Paid` saat sisanya nol.
+- Pada PO dengan dua jadwal, pembayaran menutup jadwal yang paling dekat lebih dulu. Ini juga berlaku untuk PO yang direncanakan dibayar separuh.
 - Tanggal pembayaran selalu "hari ini" dari `CashData.Today`, yaitu awal proyeksi mesin kas. Di demo itu tanggal catatan kas nyata terakhir, bukan jam server. Tanggal lain akan menggeser awal proyeksi dan membuang perkiraan sebelum tanggal itu.
-- Perubahan status hanya berhasil dari `Open`, jadi klik kedua dijawab 409 dan kas tidak dicatat dua kali.
+- Pembayaran hanya berhasil jika sisanya masih sama dengan yang dilihat pemilik, jadi klik kedua dijawab 409 dan kas tidak dicatat dua kali.
+- Setelah 2.000 baris kas nyata, hanya pelunasan yang masih bisa dicatat.
+- Sisa stok PO disimpan bersama tanggal pengisiannya, lalu berkurang satu hari setiap hari sampai nol.
 - Agen tidak punya tool untuk menambah data atau mencatat pembayaran, tetapi perubahan data bisa memulai [pemeriksaan ulang otomatis](#pemeriksaan-ulang-otomatis). Jika rencana lama tidak bisa dihitung lagi dan agen tidak berjalan, halaman meminta pemilik menyusun ulang.
-- **Belum tersedia:** pencatatan pembayaran sebagian dan pembatalan pembayaran. PO yang aksi bayar separuhnya sudah dijalankan tidak punya tombol "Sudah dibayar", dan server menjawab 409, supaya nominal penuh tidak tercatat keliru.
+- **Belum tersedia:** pembatalan pembayaran.
 
 ## Usaha nyata
 
@@ -181,7 +211,8 @@ Batasnya: hanya nama yang ada di database yang dikenali. Singkatan, salah ketik,
 - **Target:** mengubah target membatalkan rencana yang belum dijalankan beserta persetujuannya. Setelah tanggalnya lewat dan semua perkiraan sampai tanggal itu dijawab, kode mencatat kas akhir dan hasilnya, lalu meminta target baru. Kas akhir hanya dari kas nyata sampai tanggal target.
 - **Batas agen:** 10 kali per usaha per hari di zona usahanya. Semua usaha nyata bersama-sama paling banyak 40 dari 100 kali per hari, jadi demo selalu punya sedikitnya 60.
 - **Percobaan masuk:** 30 kode salah per IP dalam 15 menit. Kode yang benar tidak dihitung.
-- **Belum tersedia:** mengganti kode akses, mengoreksi kas nyata yang salah catat, dan sisa hari stok yang berkurang sendiri. Angka stok tetap seperti saat PO dicatat, jadi perkiraan "stok habis" makin meleset setiap hari.
+- **Setiap pagi** kas diperiksa sekali. Lihat [Pemeriksaan pagi](#pemeriksaan-pagi).
+- **Belum tersedia:** mengganti kode akses, mengoreksi kas nyata yang salah catat, dan mengisi ulang sisa stok PO yang sudah dicatat.
 
 ## Skema database
 
@@ -189,17 +220,17 @@ Rancangan awalnya 16 tabel. Sekarang juga ada 16: 15 dari rancangan itu, ditamba
 
 | Tabel | Kolom penting |
 | --- | --- |
-| `businesses` | id, name, is_demo, expires_at, time_zone, access_code_hash. Dua kolom terakhir hanya untuk usaha nyata, dan constraint melarang usaha nyata punya expires_at |
+| `businesses` | id, name, is_demo, expires_at, time_zone, access_code_hash, last_opened_at, last_morning_check_on. Empat kolom terakhir hanya untuk usaha nyata, dan constraint melarang usaha nyata punya expires_at |
 | `users` | id, business_id, email, password_hash |
 | `customers` | id, name, email, avg_days_late |
 | `suppliers` | id, name, email, allows_partial_payment |
 | `invoices` | id, customer_id, amount, paid_amount, due_date, promised_date, status |
-| `purchase_orders` | id, supplier_id, amount, pay_date, stock_days_left, is_best_seller, is_shipped, status |
+| `purchase_orders` | id, supplier_id, amount, paid_amount, pay_date, remainder_pay_date, is_schedule_agreed, stock_days_left, stock_counted_on, is_best_seller, is_shipped, status |
 | `cash_entries` | id, entry_date, amount, direction, category, is_forecast, certainty |
 | `cash_goals` | id, description, target_date, minimum_cash, status, final_cash, closed_at |
 | `owner_rules` | id, customer_id, supplier_id, rule_type, reason, valid_until |
 | `plans` | id, goal_id, version, projected_cash, explanation, status |
-| `plan_actions` | id, plan_id, action_type, target_id, cash_impact, certainty, payload, status, idempotency_key |
+| `plan_actions` | id, plan_id, action_type, target_id, cash_impact, certainty, payload, status, idempotency_key, supplier_answer, agreed_date |
 | `approvals` | id, action_id, user_id, decision, reason, payload_hash, decided_at |
 | `outbound_messages` | id, action_id, recipient, body, status, sent_at |
 | `inbound_messages` | id, invoice_id, body, proposed_date, confirmed_at |
@@ -222,7 +253,9 @@ Rancangan awalnya 16 tabel. Sekarang juga ada 16: 15 dari rancangan itu, ditamba
 - Email uji
 - Balasan pelanggan yang ditempel manual
 - Form invoice, PO, dan perkiraan kas
-- Tombol "Sudah dibayar" oleh pemilik
+- Tombol "Sudah dibayar" oleh pemilik, lunas atau sebagian
+- Jawaban supplier yang dicatat pemilik
+- Pemeriksaan pagi untuk usaha nyata
 - Tombol "Buka di WhatsApp" tanpa nomor
 - Log agen
 - Tombol reset
@@ -234,6 +267,5 @@ Rancangan awalnya 16 tabel. Sekarang juga ada 16: 15 dari rancangan itu, ditamba
 - Integrasi bank
 - Prediksi machine learning
 - Kirim WhatsApp otomatis
-- Pencatatan pembayaran sebagian
 - Pembatalan pembayaran yang sudah dicatat
 - Aplikasi mobile

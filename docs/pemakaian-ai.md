@@ -35,6 +35,7 @@ Setiap bantuan AI dicatat di sini. Kolom peninjau diisi oleh anggota tim yang me
 | 30 Desember 2026        | Claude | Memasang font Outfit (paket `@fontsource-variable/outfit`, lisensi OFL) dan memakainya di seluruh halaman, lalu memeriksa tata letak di 320, 390, 820, dan 1440 px. Menambah teks lisensinya ke hasil build, mengukur kontras semua teks, dan memperbaiki satu warna di kalender yang kurang dari 4,5:1                                                                                                                                                                                                        |               |
 | 30 Desember 2026        | Claude | Menulis prototipe pemeriksaan ulang otomatis di branch `ai/pemicu-agen`: agen berjalan sendiri setelah data berubah, hanya jika kode menghitung bahwa rencana baru diperlukan. Termasuk 25 test, perubahan halaman, dan 3 percobaan Gemini asli (3 dari 3 berhasil) di docs/uji-agen.md. **Mengubah logika inti**, jadi tidak boleh masuk `main` sebelum ada izin panitia atau ditulis tim                                                                                                                     |               |
 | 1 Januari 2027 | Claude | Menulis prototipe usaha nyata di branch `ai/usaha-nyata`: membuat usaha, kode akses, hari ini menurut zona waktu, perkiraan yang lewat, target, batas pemakaian, dan hapus usaha. Termasuk 58 test, perubahan halaman, uji zona waktu di GitHub Actions, dan skenario demo lama 3 kali dengan Gemini asli di docs/uji-agen.md. **Mengubah logika inti**, jadi tidak boleh masuk `main` sebelum ada izin panitia atau ditulis tim | |
+| 1 Januari 2027 | Claude | Menulis prototipe pemakaian harian di branch `ai/harian`: jawaban supplier, pembayaran sebagian, pemeriksaan pagi usaha nyata, dan sisa stok yang berkurang setiap hari. Jumlah test naik dari 313 menjadi 356. Termasuk satu migration, perubahan halaman, dan uji Gemini asli (usaha nyata 3 kali ditambah 1 pendahuluan, demo lama 2 kali) di docs/uji-agen.md. **Mengubah logika inti**, jadi tidak boleh masuk `main` sebelum ada izin panitia atau ditulis tim | |
 
 ## File yang ditulis Claude
 
@@ -89,6 +90,18 @@ File ini menentukan perilaku agen, hitungan uang, dan kendali manusia. Tinjau ba
 | `Repositories/AgentRepository.cs` | Agen tidak berjalan setelah target lewat, dan hitungan jatah bersama |
 | `Services/BusinessService.cs`, `Services/AccessCode.cs`, `Services/FailedLoginLimit.cs` (baru) | Membuat usaha, kode akses dan hash-nya, dan batas kode salah |
 | `Repositories/BusinessRepository.cs` | Penghapusan sesi demo dan usaha sendiri. Dulu bernama `DemoSessionRepository.cs` |
+
+**Prototipe di branch `ai/harian`.** Logika inti yang ditulis atau diubah Claude untuk pemakaian harian:
+
+| File di `backend/KaZ.Api` | Isi |
+| --- | --- |
+| `Services/CashEngine.cs` | Jadwal bayar PO satu atau dua tanggal, sisa setelah dibayar sebagian, dan janji yang sudah lewat |
+| `Services/SupplierAnswerService.cs`, `Repositories/SupplierAnswerRepository.cs` (baru) | Supplier setuju atau menolak, dan perubahan jadwal PO |
+| `Services/PaymentService.cs`, `Repositories/PaymentRepository.cs` | Pembayaran sebagian dan penjagaan klik ganda |
+| `Services/Agent/MorningCheck.cs` (baru) | Kapan pemeriksaan pagi dijalankan dan apa penyebabnya |
+| `Services/Agent/Recheck.cs`, `Services/Agent/AgentService.cs` | Penyebab baru, catatan hari terakhir diperiksa, dan kapan agen dilewati |
+| `Services/Agent/PlanPolicy.cs`, `Repositories/AgentRepository.cs` | Aksi yang ditolak supplier, dan pesan mana yang masih dihitung |
+| `Services/ActionContent.cs`, `Services/Agent/AgentTools.cs`, `Services/Agent/ActionReasons.cs`, `Services/Agent/StepSummary.cs`, `Services/Agent/CodeNames.cs` | Nominal sisa, sisa stok hari ini, dan kalimat penyebab |
 
 ### Pendukung
 

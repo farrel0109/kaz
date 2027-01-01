@@ -29,6 +29,9 @@ Dua garis bawah (`__`) memisahkan bagian konfigurasi. Nilai bawaan ada di `backe
 | `Business__FailedLoginsWindow` | Tidak | `00:15:00` | Panjang jendela waktu itu |
 | `Business__RowsPerBusiness` | Tidak | `1000` | Invoice, PO, dan baris kas di satu usaha nyata |
 | `Business__RunsPerDay` | Tidak | `10` | Jalan agen per usaha nyata per hari, menurut zona waktu usahanya |
+| `Business__MorningCheckAt` | Tidak | `06:00:00` | Jam mulai pemeriksaan pagi di zona waktu usaha |
+| `Business__MorningCheckInterval` | Tidak | `00:01:00` | Jarak antar pencarian usaha yang belum diperiksa hari ini |
+| `Business__MorningCheckOpenedWithin` | Tidak | `7.00:00:00` | Usaha yang halamannya tidak dibuka selama ini tidak diperiksa |
 | `Business__SharedRunsPerDay` | Tidak | `40` | Jalan agen untuk semua usaha nyata bersama-sama per hari UTC. Sisa `Demo__RunsPerDay` selalu tersedia untuk demo |
 | `Gemini__Models__0__Name` | Tidak | `gemini-3.5-flash-lite` | Model utama. Cadangannya `Gemini__Models__1__Name` |
 
@@ -54,4 +57,5 @@ docker run -p 8080:8080 -v kaz-keys:/keys --env-file .env kaz
 - Hitungan sesi per IP kembali ke nol saat aplikasi dimulai ulang. Hitungan jalan agen tersimpan di database.
 - Pengunjung di satu jaringan kampus atau kantor bisa terlihat sebagai satu IP. Naikkan `Demo__SessionsPerIp` dan `Business__FailedLoginsPerIp` jika diperlukan.
 - Hitungan kode salah ada di memori, jadi mulai dari nol setelah aplikasi hidup lagi. Kode aksesnya 100 bit, jadi tetap tidak bisa ditebak.
+- Pemeriksaan pagi hanya berjalan selama aplikasi hidup. Di layanan yang mematikan aplikasi saat sepi, pemeriksaannya dilakukan setelah aplikasi hidup lagi pada hari itu.
 - Kode akses yang hilang tidak bisa dikembalikan, juga oleh pengelola server. Database hanya menyimpan hash-nya.
