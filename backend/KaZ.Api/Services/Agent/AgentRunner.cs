@@ -86,13 +86,13 @@ public sealed class AgentRunner(ILlmClient llm)
                 if (isReserved && !isFirst)
                 {
                     // Tidak dijalankan dan tidak dihitung, supaya panggilan paralel tidak menghabiskan jatah untuk mengajukan.
-                    history.Add(new ToolResultMessage(call.Id, call.Name, AgentTools.OnlySubmitLeft().Output, IsError: true));
+                    history.Add(new ToolResultMessage(call.Id, call.Name, tools.OnlySubmitLeft().Output, IsError: true));
                     continue;
                 }
                 isFirst = false;
                 toolCalls++;
 
-                var outcome = isReserved ? AgentTools.OnlySubmitLeft() : tools.Execute(call.Name, call.Arguments);
+                var outcome = isReserved ? tools.OnlySubmitLeft() : tools.Execute(call.Name, call.Arguments);
                 outcome.Output["sisa_pemanggilan"] = MaxToolCalls - toolCalls;
                 var input = call.Arguments.ValueKind == JsonValueKind.Undefined ? "{}" : call.Arguments.GetRawText();
                 await onStep(new StepRecord(call.Name, input, ToJson(outcome.Output), Elapsed(clock), tokens, response.Model));

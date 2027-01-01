@@ -81,6 +81,19 @@ public static class PlanPolicy
             ?? throw new InvalidOperationException("Kas terbaik tidak bisa dihitung.");
     }
 
+    /// <summary>Aksi yang masih diizinkan dan menambah kas target. Sasaran yang pesannya sudah dikirim tidak termasuk.</summary>
+    public static IReadOnlyList<ProposedAction> UsefulActions(AgentContext context)
+    {
+        var target = context.Cash.Goal.TargetDate;
+        var end = target.AddDays(CashEngine.DaysAfterTarget);
+        return
+        [
+            .. context.Cash.Invoices.Select(i => Action(PlanActionType.CollectInvoice, i.Id, target))
+                .Concat(context.Cash.PurchaseOrders.SelectMany(p => new[] { PlanActionType.PostponePo, PlanActionType.PartialPayPo }.Select(type => Action(type, p.Id, end))))
+                .Where(a => IsAllowed(context, a) && Impact(context, a).CashImpact > 0)
+        ];
+    }
+
     /// <summary>Pengaruh satu aksi terhadap kas di tanggal target, dan seberapa pasti pengaruh itu.</summary>
     public static (decimal CashImpact, CashCertainty Certainty) Impact(AgentContext context, ProposedAction action)
     {

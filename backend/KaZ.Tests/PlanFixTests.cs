@@ -120,6 +120,64 @@ public class PlanFixTests
         Assert.Equal(PlanActionType.PartialPayPo, outcome.Draft!.Actions[1].Type);
     }
 
+    private static Func<IReadOnlyList<LlmMessage>, LlmResponse> SubmitSuggestion => history => Call("ajukan_rencana", new
+    {
+        aksi = history.OfType<ToolResultMessage>().Last(m => m.Result["aksi_saran"] is not null).Result["aksi_saran"], target_mustahil = false
+    })(history);
+
+    /// <summary>Meniru percobaan Gemini asli yang gagal: Toko X dan PO B sudah dikirimi pesan, dan Toko Y tidak boleh ditagih.</summary>
+    private AgentContext AfterTokoXMoved()
+    {
+        var context = _context.ForbidCollecting("Toko Y", new DateOnly(2027, 1, 31));
+        context.Cash.Invoices.Single(i => i.Amount == 7 * Million).PromisedDate = new DateOnly(2027, 1, 28);
+        return context with { Sent = [Collect(7) with { Date = new DateOnly(2027, 1, 28) }, Relief(PlanActionType.PostponePo, 6, Feb1)] };
+    }
+
+    [Fact]
+    public void Penolakan_menyebut_aksi_yang_masih_berguna()
+    {
+        var context = AfterTokoXMoved();
+        var codes = new CodeNames(context);
+        JsonElement Run(string tool, object arguments) =>
+            JsonSerializer.SerializeToElement(new AgentTools(context).Execute(tool, JsonSerializer.SerializeToElement(arguments)).Output);
+        object[] sent = [new { jenis = "POSTPONE_PO", id = codes.CodeOf(Po(6).Id), tanggal = "2027-01-28" }];
+
+        foreach (var output in new[]
+        {
+            Run("simulasi_rencana", new { aksi = sent }), Run("ajukan_rencana", new { aksi = sent, target_mustahil = false }),
+            Run("ajukan_rencana", new { aksi = Array.Empty<object>(), target_mustahil = true })
+        })
+        {
+            Assert.Equal("error", output.GetProperty("status").GetString());
+            Assert.Equal([("POSTPONE_PO", codes.CodeOf(Po(12).Id)), ("PARTIAL_PAY_PO", codes.CodeOf(Po(12).Id))],
+                output.GetProperty("masih_bisa_dipakai").EnumerateArray().Select(a => (a.GetProperty("jenis").GetString()!, a.GetProperty("id").GetString()!)));
+        }
+    }
+
+    [Fact]
+    public async Task Aksi_saran_bisa_diajukan_apa_adanya()
+    {
+        var outcome = await RunAsync(Simulate(("COLLECT_INVOICE", 7, "2027-01-23"), ("POSTPONE_PO", 12, "2027-01-26")), SubmitSuggestion);
+
+        Assert.Equal(AgentRunStatus.Completed, outcome.Status);
+        Assert.Equal((PlanActionType.PartialPayPo, Feb1), (outcome.Draft!.Actions[1].Type, outcome.Draft.Actions[1].Date));
+    }
+
+    [Theory]
+    [InlineData("2027-01-26")]
+    [InlineData("2027-02-01")]
+    public async Task Simulasi_di_jatah_terakhir_mengingatkan_rencana_yang_sudah_lolos(string date)
+    {
+        // Delapan langkah habis untuk membaca dan simulasi. Langkah ke-9 salah pakai, dan langkah ke-10 mengajukan saran dari kode.
+        var simulate = Simulate(("COLLECT_INVOICE", 7, "2027-01-23"), ("POSTPONE_PO", 6, date));
+        var outcome = await RunAsync([.. Enumerable.Repeat(simulate, 7), SubmitSuggestion]);
+
+        Assert.Equal(10, _steps.Count);
+        Assert.Contains("hanya untuk ajukan_rencana", Output(8).GetProperty("masalah").GetString());
+        Assert.Equal(AgentRunStatus.Completed, outcome.Status);
+        Assert.Equal(Feb1, outcome.Draft!.Actions[1].Date);
+    }
+
     [Theory]
     [InlineData("supplier")]
     [InlineData("aturan")]

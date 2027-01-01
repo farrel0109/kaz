@@ -16,8 +16,11 @@ public sealed class AgentTools(AgentContext context)
 {
     private const string RemoveUseless = "Hapus aksi berpengaruh Rp0, atau untuk PO pakai tanggal di dalam tanggal_sah.";
     private const string KeepBestSeller = "Target tetap tercapai tanpa menyentuh PO barang terlaris, jadi hapus aksi itu.";
-    private const string UseFix = "Ajukan lagi dengan aksi_saran.";
+    private const string UseFix = "Langsung panggil ajukan_rencana dengan isi aksi_saran. Kode sudah menghitungnya, jadi tidak perlu simulasi lagi.";
     private readonly CodeNames _codes = new(context);
+
+    /// <summary>Rencana terakhir dari agen yang sudah dihitung lolos, setelah diperbaiki kode jika perlu.</summary>
+    private IReadOnlyList<ProposedAction>? _ready;
 
     public const string SubmitName = "ajukan_rencana";
 
@@ -66,9 +69,14 @@ public sealed class AgentTools(AgentContext context)
         _ => Error("Tool tidak dikenal.", $"Pakai salah satu: {string.Join(", ", Definitions.Select(t => t.Name))}.")
     };
 
-    public static ToolOutcome OnlySubmitLeft() => Error(
-        "Sisa pemanggilan hanya untuk ajukan_rencana.",
-        "Ajukan rencana terbaik yang sudah memenuhi target, atau akui lewat target_mustahil.");
+    public ToolOutcome OnlySubmitLeft()
+    {
+        const string message = "Sisa pemanggilan hanya untuk ajukan_rencana.";
+        if (_ready is null) return Error(message, "Ajukan rencana terbaik yang sudah memenuhi target, atau akui lewat target_mustahil.");
+        var outcome = Error(message, UseFix);
+        outcome.Output["aksi_saran"] = ReadyActions(_ready);
+        return outcome;
+    }
 
     private ToolOutcome Projection()
     {
@@ -164,7 +172,7 @@ public sealed class AgentTools(AgentContext context)
         var result = PlanPolicy.Evaluate(context, actions);
         var outcome = result.Projection is { } projection
             ? new ToolOutcome(Describe(projection))
-            : Error(result.Error!, "lanjut_mencari: perbaiki atau ganti aksi itu.");
+            : WithUsefulActions(Error(result.Error!, "lanjut_mencari: perbaiki aksi itu, atau pilih dari masih_bisa_dipakai."));
 
         var isMet = result.Projection is { TargetMet: true };
         outcome.Output["memenuhi_target"] = isMet;
@@ -183,7 +191,8 @@ public sealed class AgentTools(AgentContext context)
                 ? "ajukan: rencana ini sudah memenuhi target. Peringatan ditampilkan otomatis kepada pemilik."
                 : "lanjut_mencari: kas target masih di bawah batas minimum.")
                 + (useless.Length > 0 ? $" {RemoveUseless} Aksi itu: {useless}." : "");
-            if (fix is not null) outcome.Output["aksi_saran"] = FixedActions(fix);
+            if (fix is not null) outcome.Output["aksi_saran"] = ReadyActions(fix.Actions);
+            if (isMet && useless.Length == 0 && unnecessary.Length == 0) _ready = fix?.Actions ?? actions;
             outcome.Output["pengaruh_aksi"] = new JsonArray([.. actions.Select(a => DescribeImpact(actions, a))]);
         }
         outcome.Output["tanggal_sah"] = new JsonObject(actions.Select(a => a.TargetId).Distinct()
@@ -221,10 +230,23 @@ public sealed class AgentTools(AgentContext context)
 
     private string Codes(IEnumerable<Guid> targetIds) => string.Join(", ", targetIds.Select(_codes.CodeOf));
 
-    private JsonArray FixedActions(PlanFix fix) => new([.. fix.Actions.Select(a => new JsonObject
+    /// <summary>Bentuknya sama dengan isian ajukan_rencana, termasuk kode alasan yang benar, supaya bisa dipakai apa adanya.</summary>
+    private JsonArray ReadyActions(IReadOnlyList<ProposedAction> actions) => new([.. actions.Select(a => new JsonObject
     {
-        ["jenis"] = Code(a.Type), ["id"] = _codes.CodeOf(a.TargetId), ["tanggal"] = Iso(a.Date), ["alasan_sah"] = ValidReasons(fix.Actions, a)
+        ["jenis"] = Code(a.Type), ["id"] = _codes.CodeOf(a.TargetId), ["tanggal"] = Iso(a.Date),
+        ["alasan"] = new JsonArray([.. ActionReasons.ValidFor(context, actions, a).Take(ActionReasons.MaxPerAction)
+            .Select(r => JsonValue.Create(ActionReasons.CodeOf(r)))])
     })]);
+
+    /// <summary>Memberi tahu aksi yang tersisa, supaya agen tidak menghabiskan langkah untuk sasaran yang tidak bisa dipakai.</summary>
+    private ToolOutcome WithUsefulActions(ToolOutcome outcome)
+    {
+        outcome.Output["masih_bisa_dipakai"] = new JsonArray([.. PlanPolicy.UsefulActions(context).Select(a => new JsonObject
+        {
+            ["jenis"] = Code(a.Type), ["id"] = _codes.CodeOf(a.TargetId), ["tanggal_sah"] = ValidDates(a.TargetId)
+        })]);
+        return outcome;
+    }
 
     private JsonArray ValidReasons(IReadOnlyList<ProposedAction> actions, ProposedAction action) =>
         new([.. ActionReasons.ValidFor(context, actions, action).Select(r => JsonValue.Create(ActionReasons.CodeOf(r)))]);
@@ -243,12 +265,12 @@ public sealed class AgentTools(AgentContext context)
         {
             var best = PlanPolicy.BestCase(context);
             return best.TargetMet
-                ? Error("Target masih bisa dicapai dengan kombinasi aksi lain.", "Jangan mengaku mustahil. Coba aksi atau tanggal lain yang belum dicoba.")
+                ? WithUsefulActions(Error("Target masih bisa dicapai dengan kombinasi aksi lain.", "Jangan mengaku mustahil. Pilih dari masih_bisa_dipakai."))
                 : Accept([], [], best, infeasible: true);
         }
 
         var result = PlanPolicy.Evaluate(context, actions);
-        if (result.Projection is not { } projection) return Error(result.Error!, "Perbaiki atau ganti aksi itu, lalu ajukan lagi.");
+        if (result.Projection is not { } projection) return WithUsefulActions(Error(result.Error!, "Perbaiki aksi itu, atau pilih dari masih_bisa_dipakai, lalu ajukan lagi."));
         if (UselessActions(actions) is { Length: > 0 } useless)
             return Error($"Aksi ini berpengaruh Rp0 terhadap kas target: {useless}.", RemoveUseless);
         if (!projection.TargetMet)
@@ -259,7 +281,8 @@ public sealed class AgentTools(AgentContext context)
         if (PlanPolicy.FindFix(context, actions) is { } fix)
         {
             var rejected = Error(DescribeFix(fix), UseFix);
-            rejected.Output["aksi_saran"] = FixedActions(fix);
+            rejected.Output["aksi_saran"] = ReadyActions(fix.Actions);
+            _ready = fix.Actions;
             return rejected;
         }
         return TryDescribeReasons(arguments.GetProperty("aksi"), actions, out var reasons, out error)
