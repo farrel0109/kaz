@@ -36,6 +36,7 @@ Setiap bantuan AI dicatat di sini. Kolom peninjau diisi oleh anggota tim yang me
 | 30 Desember 2026        | Claude | Menulis prototipe pemeriksaan ulang otomatis di branch `ai/pemicu-agen`: agen berjalan sendiri setelah data berubah, hanya jika kode menghitung bahwa rencana baru diperlukan. Termasuk 25 test, perubahan halaman, dan 3 percobaan Gemini asli (3 dari 3 berhasil) di docs/uji-agen.md. **Mengubah logika inti**, jadi tidak boleh masuk `main` sebelum ada izin panitia atau ditulis tim                                                                                                                     |               |
 | 1 Januari 2027 | Claude | Menulis prototipe usaha nyata di branch `ai/usaha-nyata`: membuat usaha, kode akses, hari ini menurut zona waktu, perkiraan yang lewat, target, batas pemakaian, dan hapus usaha. Termasuk 58 test, perubahan halaman, uji zona waktu di GitHub Actions, dan skenario demo lama 3 kali dengan Gemini asli di docs/uji-agen.md. **Mengubah logika inti**, jadi tidak boleh masuk `main` sebelum ada izin panitia atau ditulis tim | |
 | 1 Januari 2027 | Claude | Menulis prototipe pemakaian harian di branch `ai/harian`: jawaban supplier, pembayaran sebagian, pemeriksaan pagi usaha nyata, dan sisa stok yang berkurang setiap hari. Jumlah test naik dari 313 menjadi 356. Termasuk satu migration, perubahan halaman, dan uji Gemini asli (usaha nyata 3 kali ditambah 1 pendahuluan, demo lama 2 kali) di docs/uji-agen.md. **Mengubah logika inti**, jadi tidak boleh masuk `main` sebelum ada izin panitia atau ditulis tim | |
+| 1 Januari 2027 | Claude | Menulis prototipe di branch `ai/kualitas`: pemeriksaan kas setelah target, bayar separuh lebih dulu untuk PO barang terlaris, dan pemasukan 1 Februari di data demo. Merapikan kode tanpa mengubah perilaku (`AgentResponses`, `ResultController`, hapus sisa templat), menulis README, dan mencocokkan dokumen dengan kode. Jumlah test menjadi 369, ditambah 2 test Gemini asli yang dilewati. Menjalankan skenario demo 10 kali dengan Gemini asli (9 selesai, 1 gagal) di docs/uji-agen.md. **Mengubah logika inti**, jadi tidak boleh masuk `main` sebelum ada izin panitia atau ditulis tim | |
 
 ## File yang ditulis Claude
 
@@ -103,14 +104,22 @@ File ini menentukan perilaku agen, hitungan uang, dan kendali manusia. Tinjau ba
 | `Services/Agent/PlanPolicy.cs`, `Repositories/AgentRepository.cs` | Aksi yang ditolak supplier, dan pesan mana yang masih dihitung |
 | `Services/ActionContent.cs`, `Services/Agent/AgentTools.cs`, `Services/Agent/ActionReasons.cs`, `Services/Agent/StepSummary.cs`, `Services/Agent/CodeNames.cs` | Nominal sisa, sisa stok hari ini, dan kalimat penyebab |
 
+**Prototipe di branch `ai/kualitas`.** Logika inti yang ditulis atau diubah Claude untuk kas setelah target dan PO barang terlaris:
+
+| File di `backend/KaZ.Api` | Isi |
+| --- | --- |
+| `Services/Agent/PlanPolicy.cs` | `FindFix`: kapan rencana yang sudah mencapai target tetap harus diperbaiki, dan perbaikannya |
+| `Services/Agent/AgentTools.cs` | Penolakan di `ajukan_rencana`, serta saran yang sama di `simulasi_rencana` |
+| `Services/Agent/AgentResponses.cs` (baru) | Penyusunan jawaban API, dipindahkan dari `AgentService.cs` tanpa mengubah perilaku |
+
 ### Pendukung
 
 - **Backend:** `Program.cs`, `appsettings.json`, semua file lain di `Contracts`, `Controllers`, `Data` (termasuk `Migrations`), `Models`, `Repositories`, dan `Services`
 - **Data dari pemilik:** `Services/DataEntryService.cs`, `Services/PaymentService.cs`, `Repositories/DataEntryRepository.cs`, dan `Repositories/PaymentRepository.cs`. `PaymentService` mencatat kas nyata, jadi tetap wajib dipahami tim
-- **Test:** semua file di `backend/KaZ.Tests`, kecuali `UnitTest1.cs`
+- **Test:** semua file di `backend/KaZ.Tests`
 - **Frontend:** semua file di `frontend/src`, `frontend/index.html`, dan `frontend/vite.config.ts`
-- **Lainnya:** `Dockerfile`, `.dockerignore`, `.github/workflows/ci.yml`, `CLAUDE.md`, dan dokumen di `docs`
+- **Lainnya:** `Dockerfile`, `.dockerignore`, `.github/workflows/ci.yml`, `README.md`, `CLAUDE.md`, dan dokumen di `docs`
 
 ### Bukan tulisan Claude
 
-Berasal dari templat bawaan: `WeatherForecast.cs`, `WeatherForecastController.cs`, `UnitTest1.cs`, `KaZ.Api.http`, `launchSettings.json`, `.gitignore`, `frontend/README.md`, serta pengaturan TypeScript dan oxlint. Font Outfit dan `frontend/public/outfit-LICENSE.txt` berasal dari The Outfit Project Authors. File proyek dan `package.json` juga dari templat, dengan paket yang ditambahkan Claude.
+Berasal dari templat bawaan: `launchSettings.json`, `.gitignore`, serta pengaturan TypeScript dan oxlint. Contoh bawaan templat, yaitu `WeatherForecast.cs`, `WeatherForecastController.cs`, `UnitTest1.cs`, `KaZ.Api.http`, dan `frontend/README.md`, sudah dihapus. Font Outfit dan `frontend/public/outfit-LICENSE.txt` berasal dari The Outfit Project Authors. File proyek dan `package.json` juga dari templat, dengan paket yang ditambahkan Claude.

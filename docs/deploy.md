@@ -4,7 +4,7 @@ Belum ada deploy. Dokumen ini berisi hal yang perlu disiapkan.
 
 ## Environment variable
 
-Dua garis bawah (`__`) memisahkan bagian konfigurasi. Nilai bawaan ada di `backend/KaZ.Api/appsettings.json`.
+Dua garis bawah (`__`) memisahkan bagian konfigurasi. Nilai bawaan ada di `backend/KaZ.Api/appsettings.json`, kecuali tiga waktu Gemini yang ada di `GeminiClient.cs`.
 
 | Nama | Wajib | Bawaan | Fungsi |
 | --- | --- | --- | --- |
@@ -33,7 +33,11 @@ Dua garis bawah (`__`) memisahkan bagian konfigurasi. Nilai bawaan ada di `backe
 | `Business__MorningCheckInterval` | Tidak | `00:01:00` | Jarak antar pencarian usaha yang belum diperiksa hari ini |
 | `Business__MorningCheckOpenedWithin` | Tidak | `7.00:00:00` | Usaha yang halamannya tidak dibuka selama ini tidak diperiksa |
 | `Business__SharedRunsPerDay` | Tidak | `40` | Jalan agen untuk semua usaha nyata bersama-sama per hari UTC. Sisa `Demo__RunsPerDay` selalu tersedia untuk demo |
-| `Gemini__Models__0__Name` | Tidak | `gemini-3.5-flash-lite` | Model utama. Cadangannya `Gemini__Models__1__Name` |
+| `Gemini__Models__0__Name` | Tidak | `gemini-3.5-flash-lite` | Model utama. Cadangannya `Gemini__Models__1__Name`, bawaannya `gemini-3.1-flash-lite` |
+| `Gemini__Models__0__ThinkingLevel` | Tidak | `minimal` | Tingkat berpikir model utama. Untuk cadangan, `Gemini__Models__1__ThinkingLevel` |
+| `Gemini__Timeout` | Tidak | `00:00:30` | Batas waktu satu panggilan ke Gemini |
+| `Gemini__RetryDelay` | Tidak | `00:00:02` | Jeda sebelum mengulang panggilan yang gagal |
+| `Gemini__RateLimitDelay` | Tidak | `00:00:30` | Waktu tunggu saat Gemini menjawab 429 tanpa menyebut lamanya |
 
 Simpan rahasia di pengaturan server, bukan di repo atau di image.
 

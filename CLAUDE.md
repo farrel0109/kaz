@@ -8,9 +8,11 @@ KaZ (nama sementara) adalah aplikasi web berisi agen AI yang membantu pemilik gr
 
 ## Dokumen
 
+- [README.md](README.md): masalah, pengguna, cara kerja, cara menjalankan, dan batasan
 - [docs/rancangan.md](docs/rancangan.md): skenario, alur agen, arsitektur, tool, skema database, batas MVP
 - [docs/keputusan.md](docs/keputusan.md): keputusan arsitektur, diisi oleh tim
 - [docs/deploy.md](docs/deploy.md): environment variable, Docker, dan health check
+- [docs/uji-agen.md](docs/uji-agen.md): hasil dan log uji agen dengan Gemini asli
 - [docs/pemakaian-ai.md](docs/pemakaian-ai.md): log bantuan AI
 
 ## Aturan sesi
@@ -73,11 +75,25 @@ LLM yang memilih urutan tool. Jangan menulis urutannya secara tetap di kode.
 - Frontend: React, TypeScript, Vite
 - Database: PostgreSQL, nominal memakai `numeric(18,2)`
 - LLM: Gemini API lewat interface `ILlmClient`. Model utama `gemini-3.5-flash-lite`, cadangan `gemini-3.1-flash-lite`, disimpan di konfigurasi
-- Email: hanya ke kotak uji
+- Pesan: hanya disimpan di kotak uji, tidak dikirim
 
 ## Struktur folder
 
-`backend` berisi mesin kas dan agen yang berjalan di latar belakang. `frontend` berisi satu halaman utama. Persetujuan dan eksekutor ada di `ApprovalService`, terpisah dari agen. Balasan pelanggan ada di `ReplyService`. Form data ada di `DataEntryService`, dan tombol "Sudah dibayar" ada di `PaymentService`. Agen tidak punya jalan ke keduanya.
+`backend` berisi mesin kas dan agen yang berjalan di latar belakang. `frontend` berisi halaman awal dan satu halaman utama.
+
+| Kelas | Isi |
+| --- | --- |
+| `CashEngine` | Hitungan kas, tanpa database dan tanpa LLM |
+| `PlanPolicy` | Aturan pemilik dan alasan rencana ditolak |
+| `AgentService`, `AgentRunner`, `AgentTools` | Kapan agen berjalan, putaran LLM, dan enam tool-nya |
+| `AgentResponses` | Menyusun jawaban API tentang rencana dan run |
+| `ApprovalService` | Persetujuan dan eksekutor, terpisah dari agen |
+| `ReplyService`, `SupplierAnswerService` | Balasan pelanggan dan jawaban supplier |
+| `DataEntryService`, `PaymentService` | Form data dan tombol "Sudah dibayar" |
+| `BusinessService`, `GoalService` | Usaha nyata, kode akses, dan target |
+| `Recheck.cs`, `MorningCheck.cs` | Pemeriksaan ulang otomatis dan pemeriksaan pagi |
+
+Agen tidak punya jalan ke `ApprovalService`, `SupplierAnswerService`, `DataEntryService`, dan `PaymentService`.
 
 ```text
 backend/KaZ.Api      API, agen, mesin kas, eksekutor
@@ -97,6 +113,7 @@ docs                 dokumen proyek
 | Menjalankan backend | `dotnet run --project backend/KaZ.Api --launch-profile http` |
 | Memasang paket frontend | `npm install --prefix frontend` |
 | Build frontend | `npm run build --prefix frontend` |
+| Lint frontend | `npm run lint --prefix frontend` |
 | Menjalankan frontend | `npm run dev --prefix frontend` |
 
 Jalankan dari folder utama repo. Backend ada di `http://localhost:5142`, frontend di `http://localhost:5173`. Butuh .NET SDK 10 dan Node.js. Test frontend: belum ada.

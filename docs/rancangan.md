@@ -1,6 +1,6 @@
 # Rancangan KaZ
 
-Dokumen ini menjelaskan rancangan, bukan fitur yang sudah jadi. Aturan produk yang wajib dipatuhi ada di [CLAUDE.md](../CLAUDE.md).
+Dokumen ini menjelaskan rancangan dan cara kerjanya sekarang. Bagian yang masih prototipe atau belum tersedia diberi tanda. Aturan produk yang wajib dipatuhi ada di [CLAUDE.md](../CLAUDE.md).
 
 ## Skenario acuan
 
@@ -16,7 +16,7 @@ Semua angka fiktif, dalam juta rupiah.
 | Operasional | -4 |
 | **Proyeksi kas 25 Januari** | **-12** |
 
-Piutang yang belum masuk hitungan di atas: Toko X 7 dan Toko Y 5.
+Piutang yang belum masuk hitungan di atas: Toko X 7 dan Toko Y 5. Setelah target, ada pemasukan yang diperkirakan +8 pada 1 Februari, statusnya belum pasti.
 
 ### Hasil yang wajib dibuktikan unit test
 
@@ -33,6 +33,7 @@ Hasil uji: kelima angka lolos unit test di `CashEngineTests` (30 Desember 2026).
 Catatan penerapan aturan:
 
 - Rencana 1 dan rencana 3 menyisakan 0, sehingga keduanya diberi peringatan "tanpa cadangan".
+- Setelah target, PO B yang ditunda baru bisa dibayar mulai 1 Februari. Sebelum tanggal itu kas menjadi -5, jadi backend menolaknya dan menyarankan 1 Februari. Dengan tanggal itu, kas rencana 2 pada 1 Februari adalah +3.
 - Rencana 3 mengandalkan supplier PO A menerima pembayaran separuh. Sebelum supplier setuju, keringanan itu bukan kas pasti.
 
 ### Urutan demo
@@ -42,6 +43,8 @@ Catatan penerapan aturan:
 3. Rencana 2 disetujui.
 4. Toko X membalas "baru bisa tanggal 28".
 5. Agen mengajukan rencana 3.
+
+Agen memilih aksinya sendiri, jadi rencananya bisa berbeda dari urutan ini. Rencana 1 misalnya sering ditambah penundaan PO B. Jika pemilik menolak menagih Toko X, rencana 3 bisa tidak diperlukan. Hasil ujinya ada di [uji-agen.md](uji-agen.md).
 
 ## Alur
 
@@ -84,7 +87,7 @@ Usaha nyata tidak ikut dihapus pembersih itu, dan batasnya berbeda. Lihat [Usaha
 
 ### Pemeriksaan ulang otomatis
 
-**Prototipe di branch `ai/pemicu-agen`, belum ditinjau tim.** Agen memeriksa ulang sendiri setelah pemilik menambah invoice, PO, atau perkiraan kas, dan setelah menandai "Sudah dibayar".
+**Prototipe dari branch `ai/pemicu-agen`, belum ditinjau tim.** Agen memeriksa ulang sendiri setelah pemilik menambah invoice, PO, atau perkiraan kas, dan setelah menandai "Sudah dibayar".
 
 1. Setiap perubahan masuk ke `RecheckQueue` di memori, paling banyak satu antrean per usaha. Perubahan berikutnya mengulang waktu tunggu 5 detik (`Demo:RecheckDelay`).
 2. `RecheckWorker` menghitung kas dengan mesin kas, tanpa LLM. Jika target aman, atau rencana yang diajukan masih sah dan mencapai target, agen tidak berjalan.
@@ -100,7 +103,7 @@ Usaha nyata tidak ikut dihapus pembersih itu, dan batasnya berbeda. Lihat [Usaha
 
 ### Pemeriksaan pagi
 
-**Prototipe di branch `ai/harian`, belum ditinjau tim.** Hanya untuk usaha nyata. Waktu dan penyebabnya ditentukan kode, bukan LLM.
+**Prototipe dari branch `ai/harian`, belum ditinjau tim.** Hanya untuk usaha nyata. Waktu dan penyebabnya ditentukan kode, bukan LLM.
 
 1. `MorningCheckWorker` mencari usaha yang jamnya sudah lewat 06.00 di zonanya dan belum diperiksa hari itu, lalu memasukkannya ke `RecheckQueue` yang sama. Usaha yang halamannya tidak dibuka selama 7 hari dilewati. Saat dibuka lagi, usaha itu langsung diperiksa.
 2. Agen hanya berjalan jika target tidak tercapai dan tidak ada rencana yang masih sah, seperti pemeriksaan ulang lainnya. Batas harian tetap berlaku.
@@ -138,6 +141,9 @@ Batasnya: hanya nama yang ada di database yang dikenali. Singkatan, salah ketik,
 - Kalimat tentang cukup atau kurangnya kas dibuat kode. LLM hanya memilih satu atau dua kode alasan per aksi dari daftar tetap.
 - Backend memeriksa setiap kode alasan ke data, menolak yang salah, lalu menulis kalimat dan angkanya. `RIWAYAT_TEPAT_WAKTU` hanya sah untuk rata-rata telat 0 hari.
 - PO barang terlaris tidak boleh ditunda atau dibayar separuh jika rencana tetap memenuhi target tanpa aksi itu. Jika terpaksa disentuh, kartunya menampilkan peringatan sisa hari stok.
+- **Bayar separuh lebih dulu (prototipe dari branch `ai/kualitas`).** PO barang terlaris tidak boleh ditunda seluruhnya jika membayar separuh pada tanggal yang sama sudah mencapai target. Aturan ini hanya berlaku jika supplier menerima bayar sebagian, pemilik tidak melarangnya, dan separuhnya belum dibayar.
+- **Kas setelah target (prototipe dari branch `ai/kualitas`).** Tanggal baru PO ditolak jika membuat kas setelah target turun di bawah batas minimum, padahal tanggal yang lebih akhir bisa mencegahnya. Kode menyarankan tanggal paling awal yang cukup. Jika semua tanggal sampai 30 hari setelah target tetap kurang, rencana diterima dengan peringatan.
+- Penolakan karena dua aturan itu menyertakan `aksi_saran`, yaitu rencana yang sama setelah diperbaiki kode. Agen tetap memilih sendiri apa yang diajukan berikutnya.
 - Aksi diberi label opsional jika target tetap tercapai tanpanya, selama aksi lain tetap berjalan.
 - Aturan yang dikonfirmasi pemilik juga berlaku untuk target berikutnya, sampai masa berlakunya habis.
 
@@ -167,7 +173,7 @@ Batasnya: hanya nama yang ada di database yang dikenali. Singkatan, salah ketik,
 
 ## Jawaban supplier
 
-**Prototipe di branch `ai/harian`, belum ditinjau tim.** Pemilik mencatat jawaban supplier di kartu aksi PO yang sudah dijalankan. LLM tidak dipakai dan agen tidak punya jalan ke sini.
+**Prototipe dari branch `ai/harian`, belum ditinjau tim.** Pemilik mencatat jawaban supplier di kartu aksi PO yang sudah dijalankan. LLM tidak dipakai dan agen tidak punya jalan ke sini.
 
 | Jawaban | Akibat |
 | --- | --- |
@@ -198,7 +204,7 @@ Batasnya: hanya nama yang ada di database yang dikenali. Singkatan, salah ketik,
 
 ## Usaha nyata
 
-**Prototipe di branch `ai/usaha-nyata`, belum ditinjau tim.** Pemilik grosir bisa memakai KaZ untuk usahanya sendiri. Mode demo tidak berubah.
+**Prototipe dari branch `ai/usaha-nyata`, belum ditinjau tim.** Pemilik grosir bisa memakai KaZ untuk usahanya sendiri. Mode demo tidak berubah.
 
 1. `POST /api/business` membuat usaha yang berisi saldo kas dan satu target saja. Jawabannya kode akses acak 20 karakter (100 bit) yang tampil sekali. Database hanya menyimpan hash SHA-256.
 2. `POST /api/business/session` menukar kode dengan token 12 jam, sama seperti token demo.
@@ -216,12 +222,11 @@ Batasnya: hanya nama yang ada di database yang dikenali. Singkatan, salah ketik,
 
 ## Skema database
 
-Rancangan awalnya 16 tabel. Sekarang juga ada 16: 15 dari rancangan itu, ditambah `agent_usage` untuk batas harian. `users` dan kolom `approvals.user_id` belum ada karena demo tidak memakai login dan usaha nyata memakai kode akses. Semua tabel data usaha memiliki `business_id`, walaupun tidak selalu ditulis di kolom penting.
+Ada 16 tabel: 15 dari rancangan awal, ditambah `agent_usage` untuk batas harian. Tabel `users` dari rancangan awal tidak dibuat, karena demo tidak memakai login dan usaha nyata memakai kode akses. Semua tabel data usaha memiliki `business_id`, walaupun tidak ditulis di bawah.
 
-| Tabel | Kolom penting |
+| Tabel | Kolom |
 | --- | --- |
 | `businesses` | id, name, is_demo, expires_at, time_zone, access_code_hash, last_opened_at, last_morning_check_on. Empat kolom terakhir hanya untuk usaha nyata, dan constraint melarang usaha nyata punya expires_at |
-| `users` | id, business_id, email, password_hash |
 | `customers` | id, name, email, avg_days_late |
 | `suppliers` | id, name, email, allows_partial_payment |
 | `invoices` | id, customer_id, amount, paid_amount, due_date, promised_date, status |
@@ -231,7 +236,7 @@ Rancangan awalnya 16 tabel. Sekarang juga ada 16: 15 dari rancangan itu, ditamba
 | `owner_rules` | id, customer_id, supplier_id, rule_type, reason, valid_until |
 | `plans` | id, goal_id, version, projected_cash, explanation, status |
 | `plan_actions` | id, plan_id, action_type, target_id, cash_impact, certainty, payload, status, idempotency_key, supplier_answer, agreed_date |
-| `approvals` | id, action_id, user_id, decision, reason, payload_hash, decided_at |
+| `approvals` | id, action_id, decision, reason, payload_hash, decided_at |
 | `outbound_messages` | id, action_id, recipient, body, status, sent_at |
 | `inbound_messages` | id, invoice_id, body, proposed_date, confirmed_at |
 | `agent_runs` | id, goal_id, trigger, status, started_at, finished_at |
@@ -250,7 +255,7 @@ Rancangan awalnya 16 tabel. Sekarang juga ada 16: 15 dari rancangan itu, ditamba
 - Proyeksi dan simulasi
 - Tiga jenis aksi
 - Persetujuan
-- Email uji
+- Kotak uji untuk pesan
 - Balasan pelanggan yang ditempel manual
 - Form invoice, PO, dan perkiraan kas
 - Tombol "Sudah dibayar" oleh pemilik, lunas atau sebagian
