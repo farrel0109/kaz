@@ -16,6 +16,7 @@ public sealed class AgentTools(AgentContext context)
 {
     private const string RemoveUseless = "Hapus aksi berpengaruh Rp0, atau untuk PO pakai tanggal di dalam tanggal_sah.";
     private const string KeepBestSeller = "Target tetap tercapai tanpa menyentuh PO barang terlaris, jadi hapus aksi itu.";
+    private const string UseFix = "Ajukan lagi dengan aksi_saran.";
     private readonly CodeNames _codes = new(context);
 
     public const string SubmitName = "ajukan_rencana";
@@ -171,14 +172,18 @@ public sealed class AgentTools(AgentContext context)
         {
             var useless = UselessActions(actions);
             var unnecessary = UnnecessaryBestSellers(actions);
+            var fix = isMet && useless.Length == 0 ? PlanPolicy.FindFix(context, actions) : null;
             outcome.Output["saran"] = (isMet && unnecessary.Length > 0
                 ? $"perbaiki: {KeepBestSeller} Aksi itu: {unnecessary}."
                 : isMet && PlanPolicy.HasBestSellerAlternative(context, actions)
                 ? "lanjut_mencari: target bisa dicapai tanpa menyentuh PO barang terlaris. Coba aksi lain dulu."
+                : fix is not null
+                ? $"perbaiki: {DescribeFix(fix)} {UseFix}"
                 : isMet
                 ? "ajukan: rencana ini sudah memenuhi target. Peringatan ditampilkan otomatis kepada pemilik."
                 : "lanjut_mencari: kas target masih di bawah batas minimum.")
                 + (useless.Length > 0 ? $" {RemoveUseless} Aksi itu: {useless}." : "");
+            if (fix is not null) outcome.Output["aksi_saran"] = FixedActions(fix);
             outcome.Output["pengaruh_aksi"] = new JsonArray([.. actions.Select(a => DescribeImpact(actions, a))]);
         }
         outcome.Output["tanggal_sah"] = new JsonObject(actions.Select(a => a.TargetId).Distinct()
@@ -207,6 +212,19 @@ public sealed class AgentTools(AgentContext context)
     private string UnnecessaryBestSellers(IReadOnlyList<ProposedAction> actions) => string.Join(", ", actions
         .Where(a => PlanPolicy.IsUnnecessaryBestSeller(context, actions, a))
         .Select(a => $"{Code(a.Type)} {_codes.CodeOf(a.TargetId)}"));
+
+    private string DescribeFix(PlanFix fix) => string.Join(" ", new[]
+    {
+        fix.Halved.Count > 0 ? $"PO barang terlaris cukup dibayar separuh, target tetap tercapai: {Codes(fix.Halved)}." : null,
+        fix.Moved.Count > 0 ? $"Tanggal bayar baru PO membuat kas setelah target turun di bawah batas minimum, padahal tanggal lain bisa mencegahnya: {Codes(fix.Moved)}." : null
+    }.OfType<string>());
+
+    private string Codes(IEnumerable<Guid> targetIds) => string.Join(", ", targetIds.Select(_codes.CodeOf));
+
+    private JsonArray FixedActions(PlanFix fix) => new([.. fix.Actions.Select(a => new JsonObject
+    {
+        ["jenis"] = Code(a.Type), ["id"] = _codes.CodeOf(a.TargetId), ["tanggal"] = Iso(a.Date), ["alasan_sah"] = ValidReasons(fix.Actions, a)
+    })]);
 
     private JsonArray ValidReasons(IReadOnlyList<ProposedAction> actions, ProposedAction action) =>
         new([.. ActionReasons.ValidFor(context, actions, action).Select(r => JsonValue.Create(ActionReasons.CodeOf(r)))]);
@@ -238,6 +256,12 @@ public sealed class AgentTools(AgentContext context)
                 "Cari kombinasi lain. Jika semua kombinasi sudah dicoba, ajukan dengan target_mustahil true.");
         if (UnnecessaryBestSellers(actions) is { Length: > 0 } unnecessary)
             return Error($"PO barang terlaris disentuh tanpa perlu: {unnecessary}.", KeepBestSeller);
+        if (PlanPolicy.FindFix(context, actions) is { } fix)
+        {
+            var rejected = Error(DescribeFix(fix), UseFix);
+            rejected.Output["aksi_saran"] = FixedActions(fix);
+            return rejected;
+        }
         return TryDescribeReasons(arguments.GetProperty("aksi"), actions, out var reasons, out error)
             ? Accept(actions, reasons, projection, infeasible: false)
             : error;

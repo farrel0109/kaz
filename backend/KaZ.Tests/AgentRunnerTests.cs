@@ -37,7 +37,9 @@ public class AgentRunnerTests
     {
         var llm = new FakeLlm(Call("cari_piutang"), Call("cari_po"), Submit(("COLLECT_INVOICE", 7, "2027-01-23"), ("POSTPONE_PO", 6, "2027-02-01")));
 
-        var outcome = await RunAsync(llm, AgentTestData.Context());
+        var context = AgentTestData.Context();
+        context.Cash.Entries.Single(e => e.EntryDate == new DateOnly(2027, 2, 1)).Amount = 0;
+        var outcome = await RunAsync(llm, context);
 
         Assert.StartsWith("Kas pada 25 Jan 2027 cukup, sisanya Rp1.000.000.", outcome.Message);
         Assert.Contains("Kas turun sampai -Rp5.000.000 pada 1 Feb 2027", outcome.Message);
@@ -468,8 +470,8 @@ public class AgentRunnerTests
     [InlineData("POSTPONE_PO", 6, "2027-01-25", 0)]
     [InlineData("PARTIAL_PAY_PO", 12, "2027-01-25", 0)]
     [InlineData("COLLECT_INVOICE", 5, "2027-01-26", 0)]
-    [InlineData("POSTPONE_PO", 6, "2027-01-26", 6)]
-    [InlineData("PARTIAL_PAY_PO", 12, "2027-01-26", 6)]
+    [InlineData("POSTPONE_PO", 6, "2027-02-01", 6)]
+    [InlineData("PARTIAL_PAY_PO", 12, "2027-02-01", 6)]
     public async Task Aksi_berpengaruh_nol_ditandai_di_simulasi_dan_ditolak_saat_diajukan(
         string type, int million, string date, int impactMillion)
     {

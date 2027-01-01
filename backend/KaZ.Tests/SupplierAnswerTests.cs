@@ -15,8 +15,8 @@ public class SupplierAnswerTests
 {
     private const decimal PoA = 12_000_000m, PoB = 6_000_000m;
     private static readonly DateOnly Jan10 = new(2027, 1, 10), Jan20 = new(2027, 1, 20), Jan22 = new(2027, 1, 22), Jan25 = new(2027, 1, 25), Feb2 = new(2027, 2, 2);
-    private static readonly Func<IReadOnlyList<LlmMessage>, LlmResponse> Postpone = Submit(("COLLECT_INVOICE", 7, "2027-01-24"), ("POSTPONE_PO", 6, "2027-01-27"));
-    private static readonly Func<IReadOnlyList<LlmMessage>, LlmResponse> Half = Submit(("COLLECT_INVOICE", 7, "2027-01-24"), ("PARTIAL_PAY_PO", 12, "2027-01-26"));
+    private static readonly Func<IReadOnlyList<LlmMessage>, LlmResponse> Postpone = Submit(("COLLECT_INVOICE", 7, "2027-01-24"), ("POSTPONE_PO", 6, "2027-02-01"));
+    private static readonly Func<IReadOnlyList<LlmMessage>, LlmResponse> Half = Submit(("COLLECT_INVOICE", 7, "2027-01-24"), ("PARTIAL_PAY_PO", 12, "2027-02-01"));
 
     private sealed class Owner(Guid business)
     {

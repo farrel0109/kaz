@@ -112,8 +112,18 @@ public class CashEngineTests
         var result = Project(Collect(_tokoX, Jan23), Postpone(_poB, Feb1));
 
         Assert.Equal(1 * Million, result.AtTarget.Cash);
-        Assert.Equal(-5 * Million, result.Lowest.Cash);
-        Assert.Equal(Feb1, result.Lowest.Date);
+        // Kas 1 Februari: 1 + pemasukan 8 - PO B 6.
+        Assert.Equal(3 * Million, result.Days.Single(d => d.Date == Feb1).Cash);
+        Assert.Equal(1 * Million, result.Lowest.Cash);
+        Assert.Equal([CashWarning.DependsOnUncertainCash], result.Warnings);
+    }
+
+    [Fact]
+    public void Po_b_dibayar_sebelum_pemasukan_1_februari_membuat_kas_minus_5()
+    {
+        var result = Project(Collect(_tokoX, Jan23), Postpone(_poB, Jan28));
+
+        Assert.Equal((-5 * Million, Jan28), (result.Lowest.Cash, result.Lowest.Date));
         Assert.Equal([CashWarning.LowestBelowMinimum, CashWarning.DependsOnUncertainCash], result.Warnings);
     }
 
@@ -131,8 +141,9 @@ public class CashEngineTests
         var result = Project(Collect(_tokoX, Jan28), Postpone(_poB, Feb1), PartialPay(_poA, Feb5));
 
         Assert.Equal(0, result.AtTarget.Cash);
-        Assert.Equal(-5 * Million, result.Lowest.Cash);
-        Assert.Equal(Feb5, result.Lowest.Date);
+        // 0 + Toko X 7 + pemasukan 8 - PO B 6 - separuh PO A 6.
+        Assert.Equal(3 * Million, result.Days.Single(d => d.Date == Feb5).Cash);
+        Assert.Equal(0, result.Lowest.Cash);
         Assert.Contains(CashWarning.NoReserve, result.Warnings);
     }
 
@@ -183,7 +194,7 @@ public class CashEngineTests
     {
         _poB.Amount = 1 * Million;
 
-        var result = Project(Collect(_tokoX, Jan23), Postpone(_poB, Feb1));
+        var result = Project(Collect(_tokoX, Jan23), Postpone(_poB, Jan28));
 
         Assert.Equal(1 * Million, result.AtTarget.Cash);
         Assert.Equal(0, result.Lowest.Cash);

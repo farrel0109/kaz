@@ -15,7 +15,7 @@ public class ApprovalTests
     private static readonly Func<IReadOnlyList<LlmMessage>, LlmResponse>[] TagihXTundaB =
     [
         Call("cari_piutang"), Call("cari_po"),
-        Submit(("COLLECT_INVOICE", 7, "2027-01-13"), ("POSTPONE_PO", 6, "2027-01-26"))
+        Submit(("COLLECT_INVOICE", 7, "2027-01-13"), ("POSTPONE_PO", 6, "2027-02-01"))
     ];
 
     private Guid _business;
@@ -126,7 +126,7 @@ public class ApprovalTests
         var plan = await CreatePlanAsync();
 
         Assert.Equal(
-            ["Halo Supplier B, untuk PO Rp6.000.000 dengan jadwal bayar 22 Jan 2027, apakah pembayarannya bisa diundur ke 26 Jan 2027? Mohon kabari kami. Terima kasih.",
+            ["Halo Supplier B, untuk PO Rp6.000.000 dengan jadwal bayar 22 Jan 2027, apakah pembayarannya bisa diundur ke 1 Feb 2027? Mohon kabari kami. Terima kasih.",
              "Halo Toko X, kami mengingatkan tagihan Rp7.000.000 dengan jatuh tempo 5 Jan 2027. Apakah pembayarannya bisa kami terima paling lambat 13 Jan 2027? Terima kasih."],
             plan.Actions.Select(a => a.Message).Order());
     }

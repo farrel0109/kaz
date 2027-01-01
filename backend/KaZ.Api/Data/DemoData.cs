@@ -30,6 +30,7 @@ public static class DemoData
             Cash(businessId, 15, 4_000_000m, CashDirection.Out, "Operasional", isForecast: true, CashCertainty.Certain),
             Cash(businessId, 18, 8_000_000m, CashDirection.In, "Pemasukan", isForecast: true, CashCertainty.Uncertain),
             Cash(businessId, 25, 18_000_000m, CashDirection.Out, "Gaji", isForecast: true, CashCertainty.Certain),
+            Cash(businessId, 32, 8_000_000m, CashDirection.In, "Pemasukan", isForecast: true, CashCertainty.Uncertain),
 
             new CashGoal { Id = Guid.NewGuid(), BusinessId = businessId, Description = "Gaji tanggal 25 harus terbayar", TargetDate = January(25), MinimumCash = 0m }
         ];
@@ -46,7 +47,8 @@ public static class DemoData
         return businessId;
     }
 
-    private static DateOnly January(int day) => new(2027, 1, day);
+    /// <summary>Hari ke-32 adalah 1 Februari.</summary>
+    private static DateOnly January(int day) => new DateOnly(2027, 1, 1).AddDays(day - 1);
 
     private static CashEntry Cash(
         Guid businessId, int day, decimal amount, CashDirection direction, string category, bool isForecast, CashCertainty certainty) =>

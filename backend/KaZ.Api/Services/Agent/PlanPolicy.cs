@@ -25,6 +25,11 @@ public sealed record AgentContext(
     public int ExecutedVersion { get; init; }
 }
 
+/// <summary>Rencana yang sudah diperbaiki kode, dan PO mana yang diubah.</summary>
+/// <param name="Halved">PO barang terlaris yang cukup dibayar separuh.</param>
+/// <param name="Moved">PO yang tanggal bayarnya dimundurkan supaya kas setelah target tidak turun di bawah batas minimum.</param>
+public sealed record PlanFix(IReadOnlyList<ProposedAction> Actions, IReadOnlyList<Guid> Halved, IReadOnlyList<Guid> Moved);
+
 /// <summary>Pemeriksaan backend yang tidak bergantung pada LLM: aturan pemilik, lalu simulasi mesin kas.</summary>
 public static class PlanPolicy
 {
@@ -99,6 +104,51 @@ public static class PlanPolicy
     public static bool IsUnnecessaryBestSeller(
         AgentContext context, IReadOnlyList<ProposedAction> actions, ProposedAction action) =>
         context.Cash.PurchaseOrders.Any(p => p.Id == action.TargetId && p.IsBestSeller) && IsOptional(context, actions, action);
+
+    /// <summary>
+    /// Perbaikan wajib untuk rencana yang sudah mencapai target. Null jika tidak ada yang perlu atau bisa diperbaiki,
+    /// termasuk jika kas setelah target tetap kurang di semua tanggal. Kekurangan itu ditampilkan sebagai peringatan.
+    /// </summary>
+    public static PlanFix? FindFix(AgentContext context, IReadOnlyList<ProposedAction> actions)
+    {
+        List<ProposedAction> plan = [.. actions];
+        List<Guid> halved = [], moved = [];
+        for (var i = 0; i < plan.Count; i++)
+        {
+            if (plan[i].Type != PlanActionType.PostponePo
+                || !context.Cash.PurchaseOrders.Any(p => p.Id == plan[i].TargetId && p.IsBestSeller)) continue;
+            List<ProposedAction> half = [.. plan];
+            half[i] = plan[i] with { Type = PlanActionType.PartialPayPo };
+            if (Evaluate(context, half).Projection is not { TargetMet: true }) continue;
+            plan = half;
+            halved.Add(plan[i].TargetId);
+        }
+
+        // Membayar PO lebih lambat tidak pernah mengurangi kas di hari mana pun sebelum tanggal barunya.
+        // Jadi jika tanggal paling akhir tidak menolong, tanggal lain juga tidak.
+        var end = context.Cash.Goal.TargetDate.AddDays(CashEngine.DaysAfterTarget);
+        List<ProposedAction> latest = [.. plan.Select(a => a.Type == PlanActionType.CollectInvoice ? a : a with { Date = end })];
+        if (!IsEnoughAfterTarget(context, plan) && IsEnoughAfterTarget(context, latest))
+        {
+            for (var i = 0; i < plan.Count; i++)
+            {
+                if (plan[i].Type == PlanActionType.CollectInvoice) continue;
+                // Tanggal paling awal yang cukup, supaya supplier tidak diminta menunggu lebih lama dari yang perlu.
+                latest[i] = plan[i];
+                while (!IsEnoughAfterTarget(context, latest)) latest[i] = latest[i] with { Date = latest[i].Date.AddDays(1) };
+                if (latest[i].Date != plan[i].Date) moved.Add(plan[i].TargetId);
+            }
+            plan = latest;
+        }
+        return halved.Count + moved.Count == 0 ? null : new PlanFix(plan, halved, moved);
+    }
+
+    private static bool IsEnoughAfterTarget(AgentContext context, IReadOnlyList<ProposedAction> actions)
+    {
+        var goal = context.Cash.Goal;
+        return Simulate(context, actions).Projection is { } projection
+            && projection.Days.Where(d => d.Date > goal.TargetDate).All(d => d.Cash >= goal.MinimumCash);
+    }
 
     /// <summary>Rentang tanggal yang diterima untuk satu invoice atau PO, atau null jika tidak ada aksi yang diizinkan.</summary>
     public static (DateOnly From, DateOnly To)? ValidDates(AgentContext context, Guid targetId)

@@ -20,6 +20,15 @@ public class DemoDataTests
     }
 
     [Fact]
+    public void Pemasukan_8_juta_diperkirakan_lagi_pada_1_februari()
+    {
+        var income = _data.OfType<CashEntry>().Single(c => c.EntryDate > new DateOnly(2027, 1, 25));
+
+        Assert.Equal((new DateOnly(2027, 2, 1), 8_000_000m, CashDirection.In, true, CashCertainty.Uncertain),
+            (income.EntryDate, income.Amount, income.Direction, income.IsForecast, income.Certainty));
+    }
+
+    [Fact]
     public void Invoice_lewat_jatuh_tempo_dan_po_belum_dikirim()
     {
         var invoices = _data.OfType<Invoice>().ToList();

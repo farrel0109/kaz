@@ -261,7 +261,7 @@ public class PaymentTests
         Assert.Equal(1_000_000m, Assert.Single(await ActualAsync(business)).Amount);
     }
 
-    private static readonly Func<IReadOnlyList<LlmMessage>, LlmResponse> HalfPoA = Submit(("COLLECT_INVOICE", 7, "2027-01-24"), ("PARTIAL_PAY_PO", 12, "2027-01-26"));
+    private static readonly Func<IReadOnlyList<LlmMessage>, LlmResponse> HalfPoA = Submit(("COLLECT_INVOICE", 7, "2027-01-24"), ("PARTIAL_PAY_PO", 12, "2027-02-01"));
 
     private static Task<List<PurchaseOrderResponse>> PurchaseOrdersAsync(Guid business) =>
         UseAsync(business, db => new PurchaseOrderService(new PurchaseOrderRepository(db), new CashDataRepository(db, TimeProvider.System)).GetAllAsync(default));
@@ -280,5 +280,5 @@ public class PaymentTests
     private static Task<PlanResponse> ProposeAsync(Guid business, Func<IReadOnlyList<LlmMessage>, LlmResponse>? submit = null) => UseAsync(business, async db =>
         (await TestDatabase.Service(db, new FakeLlm(
             Call("cari_piutang"), Call("cari_po"),
-            submit ?? Submit(("COLLECT_INVOICE", 7, "2027-01-24"), ("POSTPONE_PO", 6, "2027-01-27")))).RunAsync(AgentRunTrigger.Manual, default)).Value!.Plan!);
+            submit ?? Submit(("COLLECT_INVOICE", 7, "2027-01-24"), ("POSTPONE_PO", 6, "2027-02-01")))).RunAsync(AgentRunTrigger.Manual, default)).Value!.Plan!);
 }

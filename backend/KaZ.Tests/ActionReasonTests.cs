@@ -114,7 +114,7 @@ public class ActionReasonTests
     public async Task Po_terlaris_ditolak_jika_target_tercapai_tanpanya(string type)
     {
         (string, int, string)[] actions =
-            [("COLLECT_INVOICE", 7, "2027-01-23"), ("POSTPONE_PO", 6, "2027-01-26"), (type, 12, "2027-01-26")];
+            [("COLLECT_INVOICE", 7, "2027-01-23"), ("POSTPONE_PO", 6, "2027-02-01"), (type, 12, "2027-02-01")];
 
         var outcome = await RunAsync(Simulate(actions), Submit(actions), Submit(actions[..2]));
 
@@ -128,7 +128,7 @@ public class ActionReasonTests
     public async Task Po_terlaris_diterima_jika_target_tidak_tercapai_tanpanya()
     {
         var outcome = await RunAsync(SubmitWithReasons(["DIBUTUHKAN_UNTUK_TARGET"],
-            ("COLLECT_INVOICE", 7, "2027-01-23"), ("PARTIAL_PAY_PO", 12, "2027-01-26")));
+            ("COLLECT_INVOICE", 7, "2027-01-23"), ("PARTIAL_PAY_PO", 12, "2027-02-01")));
 
         Assert.Equal(AgentRunStatus.Completed, outcome.Status);
         Assert.All(outcome.Draft!.Reasons, r => Assert.Equal("Tanpa aksi ini, rencana tidak mencapai target.", r));

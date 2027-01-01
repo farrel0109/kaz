@@ -24,7 +24,7 @@ public class RecheckTests
 
     /// <summary>Menagih Toko X dan menunda PO Supplier B. Cukup untuk menutup Rp13.000.000.</summary>
     private static readonly Func<IReadOnlyList<LlmMessage>, LlmResponse>[] TagihXTundaB =
-        [Call("cari_piutang"), Call("cari_po"), Submit(("COLLECT_INVOICE", 7, "2027-01-24"), ("POSTPONE_PO", 6, "2027-01-27"))];
+        [Call("cari_piutang"), Call("cari_po"), Submit(("COLLECT_INVOICE", 7, "2027-01-24"), ("POSTPONE_PO", 6, "2027-02-01"))];
 
     /// <summary>Satu sesi dengan pendaftaran layanan yang sama seperti aplikasi, tetapi waktunya dimajukan oleh test.</summary>
     private sealed class Session(Guid business, ServiceProvider provider, ManualClock clock, FakeLlm llm) : IAsyncDisposable

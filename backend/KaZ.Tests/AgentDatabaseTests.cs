@@ -159,8 +159,8 @@ public class AgentDatabaseTests
         Assert.Equal(AgentRunStatus.Completed, second.Value.Status);
         Assert.Equal((2, PlanStatus.Proposed, 1_000_000m), (plan.Version, plan.Status, plan.ProjectedCash));
         Assert.Equal(["Supplier B", "Toko X"], plan.Actions.Select(a => a.TargetName).Order());
-        Assert.Contains("-Rp5.000.000", plan.Explanation);
-        Assert.Equal((CashStatus.Enough, -5_000_000m, true),
+        Assert.DoesNotContain("Kas turun", plan.Explanation);
+        Assert.Equal((CashStatus.Enough, 1_000_000m, false),
             (plan.Cash!.Status, plan.Cash.LowestAfterTarget, plan.Cash.IsLowestAfterTargetBelowMinimum));
         Assert.Equal(["Bukan barang terlaris.", "Sudah lewat jatuh tempo 5 hari."], plan.Actions.Select(a => a.Reason).Order());
         Assert.All(plan.Actions, a => Assert.Equal((false, null), (a.IsOptional, a.StockWarning)));
@@ -184,11 +184,11 @@ public class AgentDatabaseTests
             rows.OfType<CashEntry>().Single(e => e.Category == "Gaji").Amount = 30_000_000m);
         var result = await WithServiceAsync(business, new FakeLlm(Call("cari_piutang"), Call("cari_po"), Submit(
                 ("COLLECT_INVOICE", 7, "2027-01-23"), ("COLLECT_INVOICE", 5, "2027-01-23"),
-                ("POSTPONE_PO", 6, "2027-02-01"), ("PARTIAL_PAY_PO", 12, "2027-01-26"))),
+                ("POSTPONE_PO", 6, "2027-02-01"), ("PARTIAL_PAY_PO", 12, "2027-02-01"))),
             s => s.RunAsync(AgentRunTrigger.Manual, default));
 
         var warnings = result.Value!.Plan!.Actions.ToDictionary(a => (a.TargetName, a.Type), a => a.StockWarning);
-        Assert.Equal("Barang terlaris. Sisa stok 5 hari, habis sekitar 15 Jan 2027. PO baru lunas 26 Jan 2027.",
+        Assert.Equal("Barang terlaris. Sisa stok 5 hari, habis sekitar 15 Jan 2027. PO baru lunas 1 Feb 2027.",
             warnings[("Supplier A", PlanActionType.PartialPayPo)]);
         Assert.Equal(1, warnings.Values.Count(w => w is not null));
     }

@@ -18,11 +18,11 @@ public class ReplyTests
     private static readonly Func<IReadOnlyList<LlmMessage>, LlmResponse>[] Rencana2 =
     [
         Call("cari_piutang"), Call("cari_po"),
-        Submit(("COLLECT_INVOICE", 7, "2027-01-24"), ("POSTPONE_PO", 6, "2027-01-27"))
+        Submit(("COLLECT_INVOICE", 7, "2027-01-24"), ("POSTPONE_PO", 6, "2027-02-01"))
     ];
 
     private static readonly Func<IReadOnlyList<LlmMessage>, LlmResponse>[] Rencana3 =
-        [Call("proyeksi_kas"), Call("cari_po"), Submit(("PARTIAL_PAY_PO", 12, "2027-01-27"))];
+        [Call("proyeksi_kas"), Call("cari_po"), Submit(("PARTIAL_PAY_PO", 12, "2027-02-01"))];
 
     private Guid _business;
 
@@ -116,7 +116,7 @@ public class ReplyTests
         var runId = (await ConfirmAsync(proposal.Id, Jan28)).Value!.RunId!.Value;
 
         var plan = await RunPlan3Async(runId, new FakeLlm([
-            Call("cari_piutang"), Call("cari_po"), Submit(("POSTPONE_PO", 6, "2027-02-10"), ("PARTIAL_PAY_PO", 12, "2027-01-27")), .. Rencana3[1..]]));
+            Call("cari_piutang"), Call("cari_po"), Submit(("POSTPONE_PO", 6, "2027-02-10"), ("PARTIAL_PAY_PO", 12, "2027-02-01")), .. Rencana3[1..]]));
 
         Assert.Equal(PlanActionType.PartialPayPo, Assert.Single(plan.Actions).Type);
         var steps = await UseAsync(new FakeLlm(), (_, agent, _) => agent.GetRunAsync(runId, default));

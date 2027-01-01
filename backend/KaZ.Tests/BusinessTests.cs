@@ -216,7 +216,7 @@ public class BusinessTests
         Assert.NotNull(await new AgentRepository(db, new CashDataRepository(db, TimeProvider.System))
             .TryStartRunAsync(await db.CashGoals.SingleAsync(), AgentRunTrigger.Manual, default));
         Assert.Equal(409, (await ServiceAsync(real, s => s.DeleteAsync("Grosir Demo", default))).StatusCode);
-        Assert.Equal(9, await db.Invoices.CountAsync() + await db.PurchaseOrders.CountAsync() + await db.CashEntries.CountAsync() + await db.CashGoals.CountAsync());
+        Assert.Equal(10, await db.Invoices.CountAsync() + await db.PurchaseOrders.CountAsync() + await db.CashEntries.CountAsync() + await db.CashGoals.CountAsync());
     }
 
     // ---- Jatah agen ----

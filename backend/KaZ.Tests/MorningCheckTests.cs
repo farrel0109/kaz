@@ -17,7 +17,7 @@ public class MorningCheckTests
 {
     private static readonly DateOnly Jan11 = new(2027, 1, 11), Jan12 = new(2027, 1, 12), Jan13 = new(2027, 1, 13);
     private static readonly Func<IReadOnlyList<LlmMessage>, LlmResponse>[] Plan1 =
-        [Call("cari_piutang"), Call("cari_po"), Submit(("COLLECT_INVOICE", 7, "2027-01-24"), ("POSTPONE_PO", 6, "2027-01-27"))];
+        [Call("cari_piutang"), Call("cari_po"), Submit(("COLLECT_INVOICE", 7, "2027-01-24"), ("POSTPONE_PO", 6, "2027-02-01"))];
 
     private sealed class Owner : IAsyncDisposable
     {
