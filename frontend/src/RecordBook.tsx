@@ -3,17 +3,20 @@ import type { CashEntry, Client, Invoice, PurchaseOrder, Records } from './api'
 import { certaintyText, rupiah, shortDate, signedRupiah } from './format'
 import { MarkPaid } from './MarkPaid'
 import { CashForm, InvoiceForm, PurchaseOrderForm } from './RecordForms'
+import { SupplierAnswer } from './SupplierAnswer'
 
 interface Props {
   client: Client
   records: Records
   today: string
   isDemo: boolean
+  /** Aksi yang kartunya sudah tampil di atas, jadi jawaban supplier tidak ditanyakan dua kali. */
+  shownActionIds: Set<string>
   onChanged: () => Promise<unknown>
 }
 
 /** Daftar data yang dibaca agen, beserta form tambah dan tombol "Sudah dibayar". */
-export function RecordBook({ client, records, today, isDemo, onChanged }: Props) {
+export function RecordBook({ client, records, today, isDemo, shownActionIds, onChanged }: Props) {
   const { invoices, purchaseOrders, cashEntries } = records
   const todayText = `${shortDate(today, true)}, ${isDemo ? 'hari ini menurut data Anda' : 'hari ini'}`
   const shared = { client, todayText, onChanged }
@@ -41,10 +44,10 @@ export function RecordBook({ client, records, today, isDemo, onChanged }: Props)
         addLabel="Tambah PO"
         empty={purchaseOrders.length === 0 && 'Belum ada PO.'}
         onChanged={onChanged}
-        form={(close, onSaved) => <PurchaseOrderForm {...form(close, onSaved)} purchaseOrders={purchaseOrders} />}
+        form={(close, onSaved) => <PurchaseOrderForm {...form(close, onSaved)} purchaseOrders={purchaseOrders} isDemo={isDemo} />}
       >
         {purchaseOrders.map((po) => (
-          <PurchaseOrderRow key={po.id} po={po} {...shared} />
+          <PurchaseOrderRow key={po.id} po={po} today={today} shownActionIds={shownActionIds} {...shared} />
         ))}
       </Group>
 
@@ -136,45 +139,74 @@ function InvoiceRow({ invoice, client, todayText, onChanged }: RowProps & { invo
       <ul className="facts">
         <li>Jatuh tempo {shortDate(invoice.dueDate, true)}</li>
         {invoice.promisedDate && !isPaid && <li>Janji bayar {shortDate(invoice.promisedDate, true)}</li>}
+        {invoice.paidAmount > 0 && !isPaid && <PartlyPaid {...invoice} />}
       </ul>
       <MarkPaid
         isPaid={isPaid}
         name={`invoice ${invoice.customerName}`}
         question={`${invoice.customerName} sudah membayar ${rupiah(invoice.remainingAmount)}?`}
+        partialQuestion={`${invoice.customerName} baru membayar berapa?`}
         effect={`Dicatat sebagai kas masuk pada ${todayText}. Tidak bisa dibatalkan.`}
-        onPay={() => client.markPaid('invoices', invoice.id)}
+        remaining={invoice.remainingAmount}
+        onPay={(amount) => client.pay('invoices', invoice.id, amount, invoice.remainingAmount)}
         onChanged={onChanged}
       />
     </li>
   )
 }
 
-function PurchaseOrderRow({ po, client, todayText, onChanged }: RowProps & { po: PurchaseOrder }) {
+const PartlyPaid = ({ paidAmount, amount }: Pick<Invoice, 'paidAmount' | 'amount'>) => (
+  <li>
+    Sudah dibayar {rupiah(paidAmount)} dari {rupiah(amount)}
+  </li>
+)
+
+function PurchaseOrderRow({
+  po,
+  client,
+  today,
+  todayText,
+  shownActionIds,
+  onChanged,
+}: RowProps & { po: PurchaseOrder; today: string; shownActionIds: Set<string> }) {
   const isPaid = po.status === 'Paid'
   return (
     <li className="action">
       <div className="action-head">
         <h4>{po.supplierName}</h4>
-        <p className="amount">{rupiah(po.amount)}</p>
+        <p className="amount">{rupiah(isPaid ? po.amount : po.remainingAmount)}</p>
       </div>
       <ul className="facts">
         {po.isBestSeller && <li className="tag">Barang terlaris</li>}
-        <li>Jadwal bayar {shortDate(po.payDate, true)}</li>
+        {po.isScheduleAgreed && !isPaid && <li className="tag">Disepakati supplier</li>}
+        {po.schedule.map((due) => (
+          <li key={due.date}>
+            {po.schedule.length > 1 ? `${rupiah(due.amount)} pada` : 'Jadwal bayar'} {shortDate(due.date, true)}
+          </li>
+        ))}
+        {po.paidAmount > 0 && !isPaid && <PartlyPaid {...po} />}
         <li>Sisa stok {po.stockDaysLeft} hari</li>
         <li>{po.isShipped ? 'Barang sudah dikirim' : 'Barang belum dikirim'}</li>
       </ul>
-      {po.isPartialPaymentPlanned ? (
-        <p className="small">PO ini direncanakan dibayar separuh. Pencatatan pembayaran sebagian belum tersedia.</p>
-      ) : (
-        <MarkPaid
-          isPaid={isPaid}
-          name={`PO ${po.supplierName}`}
-          question={`PO ${po.supplierName} sudah Anda bayar penuh, ${rupiah(po.amount)}?`}
-          effect={`Dicatat sebagai kas keluar pada ${todayText}. Tidak bisa dibatalkan.`}
-          onPay={() => client.markPaid('purchase-orders', po.id)}
-          onChanged={onChanged}
-        />
+      {po.supplierRequest && !shownActionIds.has(po.supplierRequest.actionId) && (
+        <>
+          <p className="small">
+            {po.supplierRequest.type === 'PARTIAL_PAY_PO' ? 'Permintaan bayar separuh' : 'Permintaan penundaan'} dari target sebelumnya belum
+            dijawab.
+          </p>
+          <SupplierAnswer client={client} request={po.supplierRequest} supplierName={po.supplierName} today={today} onChanged={onChanged} />
+        </>
       )}
+      <MarkPaid
+        isPaid={isPaid}
+        name={`PO ${po.supplierName}`}
+        question={`PO ${po.supplierName} sudah Anda bayar ${po.paidAmount > 0 ? 'lunas' : 'penuh'}, ${rupiah(po.remainingAmount)}?`}
+        partialQuestion={`Berapa yang sudah Anda bayar untuk PO ${po.supplierName}?`}
+        effect={`Dicatat sebagai kas keluar pada ${todayText}. Tidak bisa dibatalkan.`}
+        remaining={po.remainingAmount}
+        onPay={(amount) => client.pay('purchase-orders', po.id, amount, po.remainingAmount)}
+        onChanged={onChanged}
+      />
     </li>
   )
 }

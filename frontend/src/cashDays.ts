@@ -15,7 +15,7 @@ export function countedActions(plans: Plan[], records: Records): PlanAction[] | 
   if (!latest?.cash || latest.status === 'Infeasible') return null
   const open = new Set([...records.invoices, ...records.purchaseOrders].filter((r) => r.status === 'Open').map((r) => r.id))
   const own = latest.status === 'Executed' ? [] : latest.actions.filter((a) => a.status !== 'REJECTED')
-  const sent = plans.filter((p) => p.status === 'Executed').flatMap((p) => p.actions)
+  const sent = plans.filter((p) => p.status === 'Executed').flatMap((p) => p.actions).filter((a) => a.isExpected)
   const byTarget = new Map<string, PlanAction>()
   for (const action of [...own, ...sent]) {
     if (open.has(action.targetId) && !byTarget.has(action.targetId)) byTarget.set(action.targetId, action)
@@ -46,12 +46,13 @@ export function cashEvents({ invoices, purchaseOrders, cashEntries }: Records, a
   for (const po of purchaseOrders) {
     if (po.status === 'Paid') continue
     const action = actionOn(po.id)
-    if (action?.type === 'POSTPONE_PO') add(action.date, `PO ${po.supplierName} yang ditunda`, -po.amount)
+    if (action?.type === 'POSTPONE_PO') add(action.date, `PO ${po.supplierName} yang ditunda`, -po.remainingAmount)
     else if (action?.type === 'PARTIAL_PAY_PO') {
-      const half = Math.round(po.amount * 50) / 100
-      add(po.payDate, `Separuh PO ${po.supplierName}`, -half)
-      add(action.date, `Sisa PO ${po.supplierName}`, half - po.amount)
-    } else add(po.payDate, `PO ${po.supplierName}`, -po.amount)
+      // Sama seperti mesin kas: yang sudah dibayar menutup separuh pertama lebih dulu.
+      const later = Math.min(po.remainingAmount, po.amount - Math.round(po.amount * 50) / 100)
+      if (po.remainingAmount > later) add(po.schedule[0].date, `Separuh PO ${po.supplierName}`, later - po.remainingAmount)
+      add(action.date, `Sisa PO ${po.supplierName}`, -later)
+    } else for (const due of po.schedule) add(due.date, `${po.schedule.length > 1 ? 'Sebagian PO' : 'PO'} ${po.supplierName}`, -due.amount)
   }
   for (const invoice of invoices) {
     const action = actionOn(invoice.id)

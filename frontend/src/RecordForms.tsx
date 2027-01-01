@@ -48,7 +48,7 @@ export function InvoiceForm({ client, onSaved, onCancel, invoices }: FormProps &
   )
 }
 
-export function PurchaseOrderForm({ client, onSaved, onCancel, purchaseOrders }: FormProps & { purchaseOrders: PurchaseOrder[] }) {
+export function PurchaseOrderForm({ client, onSaved, onCancel, purchaseOrders, isDemo }: FormProps & { purchaseOrders: PurchaseOrder[]; isDemo: boolean }) {
   const suppliers = unique(purchaseOrders.map((p) => [p.supplierId, p.supplierName]))
   const [supplierId, setSupplierId] = useState(suppliers[0]?.[0] ?? NEW)
   const { isSending, error, setError, send } = useSend()
@@ -84,8 +84,8 @@ export function PurchaseOrderForm({ client, onSaved, onCancel, purchaseOrders }:
       )}
       <Amount />
       <Field label="Tanggal bayar">{(id) => <input id={id} name="payDate" type="date" required />}</Field>
-      <Field label="Sisa stok barang ini (hari)">
-        {(id) => <input id={id} name="stockDaysLeft" type="number" min={0} max={365} required />}
+      <Field label="Sisa stok barang ini (hari)" hint={isDemo ? undefined : 'Sisa per hari ini. Besok berkurang sendiri satu hari.'}>
+        {(id, hintId) => <input id={id} aria-describedby={hintId} name="stockDaysLeft" type="number" min={0} max={365} required />}
       </Field>
       <Check name="isBestSeller" label="Barang terlaris" />
       <Check name="isShipped" label="Barang sudah dikirim, jadi PO tidak bisa ditunda" />

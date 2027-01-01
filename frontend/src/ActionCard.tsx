@@ -1,7 +1,8 @@
 import { type FormEvent, useId, useState } from 'react'
 import { type Client, messageOf, type PlanAction, type RuleProposal } from './api'
 import { CustomerReply } from './CustomerReply'
-import { actionDate, actionTitle, certaintyText, ruleText, shortDate, signedRupiah, whatsAppLink } from './format'
+import { actionDate, actionState, actionTitle, ruleText, shortDate, signedRupiah, whatsAppLink } from './format'
+import { SupplierAnswer } from './SupplierAnswer'
 
 interface Props {
   client: Client
@@ -24,6 +25,7 @@ export function ActionCard({ client, action, today, isPaid, isLocked, onChanged,
   const isRejected = action.status === 'REJECTED'
   const isExecuted = action.status === 'EXECUTED'
   const isApproved = action.status === 'APPROVED'
+  const isRefused = action.supplierAnswer === 'Refused'
 
   async function send(work: () => Promise<void>) {
     setIsSending(true)
@@ -93,12 +95,13 @@ export function ActionCard({ client, action, today, isPaid, isLocked, onChanged,
       </div>
 
       <ul className="facts">
-        <li className="tag">{isPaid ? 'Sudah dibayar' : certaintyText[action.certainty]}</li>
+        <li className="tag">{isPaid ? 'Sudah dibayar' : actionState(action)}</li>
         {action.isOptional && !isPaid && <li className="tag tag-optional">Opsional</li>}
         <li>{isPaid ? 'Sudah tercatat di kas nyata' : actionDate(action)}</li>
+        {action.supplierAnswer === 'Agreed' && !isPaid && <li>Sudah masuk jadwal PO</li>}
         {action.stockDaysLeft !== null && !action.stockWarning && <li>Sisa stok {action.stockDaysLeft} hari</li>}
       </ul>
-      {action.stockWarning && !isRejected && !isPaid && <p className="stock-warning">{action.stockWarning}</p>}
+      {action.stockWarning && !isRejected && !isRefused && !isPaid && <p className="stock-warning">{action.stockWarning}</p>}
       {action.reason && !isPaid && <p className="reason">{action.reason}</p>}
 
       {action.message && !isRejected && (
@@ -109,7 +112,7 @@ export function ActionCard({ client, action, today, isPaid, isLocked, onChanged,
       )}
 
       {isExecuted && <p className="state state-yes decide">Sudah dijalankan</p>}
-      {isExecuted && !isPaid && action.message && (
+      {isExecuted && !isPaid && !action.supplierAnswer && action.message && (
         <div className="buttons">
           <a
             className="button"
@@ -132,6 +135,16 @@ export function ActionCard({ client, action, today, isPaid, isLocked, onChanged,
           isLocked={isLocked}
           onChanged={onChanged}
           onRunStarted={onRunStarted}
+        />
+      )}
+
+      {isExecuted && !isPaid && !action.supplierAnswer && action.type !== 'COLLECT_INVOICE' && (
+        <SupplierAnswer
+          client={client}
+          request={{ actionId: action.id, type: action.type, date: action.date }}
+          supplierName={action.targetName}
+          today={today}
+          onChanged={onChanged}
         />
       )}
 

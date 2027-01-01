@@ -49,17 +49,23 @@ export const actionTitle = ({ type, targetName }: PlanAction) =>
     PARTIAL_PAY_PO: `Bayar separuh PO ${targetName}`,
   })[type]
 
-export const actionDate = ({ type, date, promisedDate }: PlanAction) =>
+export const actionDate = ({ type, date, promisedDate, supplierAnswer }: PlanAction) =>
   ({
     COLLECT_INVOICE: `${promisedDate ? 'Janji bayar' : 'Diperkirakan dibayar'} ${shortDate(date)}`,
-    POSTPONE_PO: `Pembayaran mundur ke ${shortDate(date)}`,
-    PARTIAL_PAY_PO: `Sisanya dibayar ${shortDate(date)}`,
+    POSTPONE_PO: `${supplierAnswer === 'Refused' ? 'Diminta mundur' : 'Pembayaran mundur'} ke ${shortDate(date)}`,
+    PARTIAL_PAY_PO: `${supplierAnswer === 'Refused' ? 'Diminta sisanya' : 'Sisanya'} dibayar ${shortDate(date)}`,
   })[type]
 
 export const certaintyText: Record<PlanAction['certainty'], string> = {
   Certain: 'Pasti',
   Promised: 'Dijanjikan',
   Uncertain: 'Belum pasti',
+}
+
+/** Seberapa pasti aksinya, atau kabar terakhir setelah aksinya dijalankan. */
+export function actionState({ status, certainty, supplierAnswer, isExpected }: PlanAction) {
+  if (supplierAnswer) return supplierAnswer === 'Agreed' ? 'Disepakati supplier' : 'Ditolak supplier'
+  return status === 'EXECUTED' && !isExpected ? 'Tidak dihitung lagi' : certaintyText[certainty]
 }
 
 export const ruleText = (type: RuleType, targetName: string) =>

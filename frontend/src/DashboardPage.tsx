@@ -182,7 +182,10 @@ export function DashboardPage({ client, onLeave }: Props) {
       }}
     />
   )
-  const book = <RecordBook client={client} records={records} today={today} isDemo={isDemo} onChanged={changeRecords} />
+  const shownActionIds = new Set(data?.plans.flatMap((p) => p.actions.map((a) => a.id)))
+  const book = (
+    <RecordBook client={client} records={records} today={today} isDemo={isDemo} shownActionIds={shownActionIds} onChanged={changeRecords} />
+  )
   const deletion = !isDemo && (
     <DeleteBusiness client={client} name={status.name} onDeleted={() => onLeave('Usaha Anda dan semua datanya sudah dihapus.')} />
   )
@@ -331,7 +334,7 @@ export function DashboardPage({ client, onLeave }: Props) {
               </p>
             )}
             <p className="working" role="status" hidden={!isWaiting}>
-              Data berubah. Kas dihitung ulang sebentar lagi
+              {isDemo ? 'Data berubah. Kas dihitung ulang sebentar lagi' : 'Kas diperiksa ulang sebentar lagi'}
             </p>
             {!isOnTrack && (
               <button

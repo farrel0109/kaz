@@ -33,6 +33,9 @@ export interface PlanAction {
   message: string | null
   /** Isi yang dilihat pemilik. Null jika aksi tidak bisa disetujui. */
   contentHash: string | null
+  supplierAnswer: 'Agreed' | 'Refused' | null
+  /** Sudah dijalankan dan masih dihitung di kas. */
+  isExpected: boolean
 }
 
 export interface Plan {
@@ -110,6 +113,7 @@ export interface Invoice {
   customerId: string
   customerName: string
   amount: number
+  paidAmount: number
   remainingAmount: number
   dueDate: string
   promisedDate: string | null
@@ -121,13 +125,25 @@ export interface PurchaseOrder {
   supplierId: string
   supplierName: string
   amount: number
-  payDate: string
+  paidAmount: number
+  remainingAmount: number
+  /** Sisa bayar menurut jadwal terbaru, satu atau dua tanggal. Kosong jika lunas. */
+  schedule: { date: string; amount: number }[]
+  /** Supplier sudah menyetujui jadwal ini. */
+  isScheduleAgreed: boolean
+  /** Sisa stok hari ini. */
   stockDaysLeft: number
   isBestSeller: boolean
   isShipped: boolean
-  /** Aksi bayar separuh sudah dijalankan, jadi tidak bisa dicatat lunas dengan nominal penuh. */
-  isPartialPaymentPlanned: boolean
+  /** Permintaan yang belum dijawab supplier, juga dari target sebelumnya. */
+  supplierRequest: SupplierRequest | null
   status: 'Open' | 'Paid'
+}
+
+export interface SupplierRequest {
+  actionId: string
+  type: ActionType
+  date: string
 }
 
 export interface CashEntry {
@@ -271,8 +287,12 @@ export function createClient(token: string, onExpired: () => void) {
     addInvoice: (invoice: NewInvoice) => guard(post<{ id: string }>('invoices', token, invoice)),
     addPurchaseOrder: (po: NewPurchaseOrder) => guard(post<{ id: string }>('purchase-orders', token, po)),
     addCashForecast: (entry: NewCashForecast) => guard(post<{ id: string }>('cash-entries', token, entry)),
-    markPaid: (kind: 'invoices' | 'purchase-orders', id: string) =>
-      guard(post<{ amount: number; paidOn: string }>(`${kind}/${id}/paid`, token)),
+    /** Sisa yang dilihat pemilik ikut dikirim, supaya klik kedua tidak dicatat dua kali. */
+    pay: (kind: 'invoices' | 'purchase-orders', id: string, amount: number, remainingAmount: number) =>
+      guard(post<{ remainingAmount: number }>(`${kind}/${id}/paid`, token, { amount, remainingAmount })),
+    supplierAgreed: (actionId: string, date: string) =>
+      guard(post<{ actionId: string }>(`plan-actions/${actionId}/supplier-agreed`, token, { date })),
+    supplierRefused: (actionId: string) => guard(post<{ actionId: string }>(`plan-actions/${actionId}/supplier-refused`, token)),
     startRun: () => guard(post<{ runId: string }>('agent-runs', token)),
     getRun: (id: string, signal: AbortSignal) => guard(request<AgentRun>(`agent-runs/${id}`, token, { signal })),
     reject: (actionId: string, reason: string) =>
