@@ -11,7 +11,7 @@ Branch `ai/audit-ui`, 2 Januari 2027. Audit dijalankan sebelum kode diubah. Nomo
 - Skrip mengukur teks terpotong, elemen bertumpuk, geser ke samping, kontras, ukuran sentuh, label, urutan judul, dan bagian yang tertutup menu bawah. Hasilnya dilihat lagi lewat screenshot.
 - Screenshot disimpan di luar repo. Nama di kolom bukti adalah nama berkasnya, tanpa akhiran lebar.
 
-Jumlah: 1 Kritis, 11 Sedang, dan 11 Ringan. Selesai: 1 Kritis, 10 Sedang, dan 7 Ringan.
+Jumlah: 1 Kritis, 11 Sedang, dan 11 Ringan. Selesai: 1 Kritis, 11 Sedang, dan 7 Ringan.
 
 Tingkat: **Kritis** menghentikan pemilik atau menampilkan keadaan yang salah. **Sedang** membingungkan atau melanggar aturan tampilan. **Ringan** mengganggu, tetapi tujuannya tetap tercapai.
 
@@ -41,7 +41,7 @@ Tingkat: **Kritis** menghentikan pemilik atau menampilkan keadaan yang salah. **
 | 20 | Ringkasan, server mati | Semua | Jika permintaan rencana gagal terkirim, "Langkah berikutnya" menampilkan kesalahannya, walaupun masih ada aksi yang menunggu keputusan | Ringan | `sebelum/alur/server-mati-tanya` | Selesai |
 | 21 | Rencana, Gemini gagal | Semua | Pesannya teknis: "Gemini menolak permintaan (400). Langkah yang selesai sudah tersimpan: 0." Kalimat ini dibuat backend | Ringan | `sebelum/alur/gemini-gagal` | Belum. Perlu mengubah backend |
 | 22 | Semua isian tanggal | Semua | Format tanggal mengikuti bahasa browser, misalnya mm/dd/yyyy di Chrome berbahasa Inggris | Ringan | `sebelum/alur/form-usaha` | Belum. Diatur browser |
-| 23 | Semua halaman | Semua | Server tidak mengirim aturan cache untuk `index.html`, jadi browser bisa tetap memakai tampilan lama setelah versi baru dipasang. Ini terjadi di Chrome uji saat build diganti | Sedang | Header `/` hanya berisi `ETag` dan `Last-Modified` | Belum. Perlu mengubah backend, di luar izin audit ini |
+| 23 | Semua halaman | Semua | Server tidak mengirim aturan cache untuk `index.html`, jadi browser bisa tetap memakai tampilan lama setelah versi baru dipasang. Ini terjadi di Chrome uji saat build diganti | Sedang | Header `/` hanya berisi `ETag` dan `Last-Modified` | Selesai, setelah perubahan backend disetujui. Di Chrome dengan cache aktif, versi baru langsung tampil. Backend lama masih menampilkan versi lama pada uji yang sama |
 
 ## Yang diperiksa dan tidak bermasalah
 
