@@ -101,7 +101,7 @@ export function MarkPaid({ isPaid, name, question, partialQuestion, effect, rema
           </h4>
           <p>{effect} Sisanya tetap dihitung.</p>
           <div className="fields">
-            <Amount label="Yang dibayar (Rp)" hint={`Sisa sekarang ${rupiah(remaining)}.`} />
+            <Amount label="Yang dibayar" hint={`Sisa sekarang ${rupiah(remaining)}.`} />
           </div>
           <div className="buttons">
             <button type="submit" className="button button-main" disabled={isSending}>

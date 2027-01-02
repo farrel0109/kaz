@@ -1,28 +1,41 @@
-import type { CSSProperties, ReactNode, RefObject } from 'react'
+import { type CSSProperties, type ReactNode, type RefObject, useState } from 'react'
 import type { CashSummary, Dashboard, Plan, Projection } from './api'
-import { CountedCash } from './CountedCash'
 import { rupiah, shortDate, withMinus } from './format'
+import { useCountedCash } from './useCountedCash'
 
 interface CardsProps {
   title: string
   atTarget: number
   /** Hanya di halaman awal: kas tanpa tindakan, lalu bergerak ke hasil rencana. */
-  from?: number
+  before?: { cash: number; title: string; statusText: string }
+  minimumCash: number
   isEnough: boolean
   statusText: string
   others: { label: string; amount: number; note: string; isShort?: boolean }[]
 }
 
 /** Kas pada tanggal target selalu paling besar. Angka lain hanya pembanding. */
-export function ResultCards({ title, atTarget, from, isEnough, statusText, others }: CardsProps) {
+export function ResultCards({ title, atTarget, before, minimumCash, isEnough, statusText, others }: CardsProps) {
+  const { shown, ref } = useCountedCash(atTarget, before?.cash, before && 1100)
+  // Ukuran hurufnya muat untuk angka lama dan angka baru, jadi tidak keluar kartu atau berubah selama angkanya bergerak.
+  const [range, setRange] = useState({ from: before?.cash ?? atTarget, to: atTarget })
+  if (range.to !== atTarget) setRange({ from: range.to, to: atTarget })
+  const length = Math.max(rupiah(range.from).length, rupiah(range.to).length)
+  // Selama bergerak, warnanya mengikuti angka yang sedang tampil.
+  const isBelow = shown === atTarget ? !isEnough : shown < minimumCash
+  const caption = before && shown !== atTarget && isBelow ? before : { title, statusText }
+
   return (
     <div className="results">
-      <div className={isEnough ? 'result-main' : 'result-main is-below'}>
-        <h2>{title}</h2>
-        <p className="big-number" style={{ '--length': rupiah(atTarget).length } as CSSProperties}>
-          <CountedCash value={atTarget} from={from} delay={from === undefined ? 0 : 1100} />
+      <div className={isBelow ? 'result-main is-below' : 'result-main'}>
+        <h2>{caption.title}</h2>
+        <p className="big-number" style={{ '--length': length } as CSSProperties}>
+          <span ref={ref} aria-hidden="true">
+            {rupiah(shown)}
+          </span>
+          <span className="sr-only">{rupiah(atTarget)}</span>
         </p>
-        <p>{statusText}</p>
+        <p>{caption.statusText}</p>
       </div>
       <dl className="result-others">
         {others.map(({ label, amount, note, isShort }) => (
@@ -72,6 +85,7 @@ export function ResultPanel({ data, plan, shown }: Props) {
     <ResultCards
       title={resultTitle(plan, shortDate(goal.targetDate, true))}
       atTarget={cash.atTarget}
+      minimumCash={goal.minimumCash}
       isEnough={cash.status === 'Enough'}
       statusText={withMinus(cash.statusText)}
       others={others}
@@ -103,27 +117,18 @@ export function PlanNotes({ plan }: { plan: Plan | undefined }) {
   const cash = plan?.cash
   const fallsAfterTarget = cash?.isLowestAfterTargetBelowMinimum
   const warnings = cash?.warnings ?? []
+  if (!cash || (!fallsAfterTarget && warnings.length === 0)) return null
   return (
-    <>
-      {plan?.status === 'Infeasible' && (
-        <p className="measure">
-          Rencana ini tidak punya aksi untuk diputuskan. Pertimbangkan tanggal target lain, batas minimum yang lebih rendah, atau tambahan
-          dana.
-        </p>
+    <Warnings>
+      {fallsAfterTarget && (
+        <li>
+          Setelah target, kas turun sampai {rupiah(cash.lowestAfterTarget)} pada {shortDate(cash.lowestAfterTargetDate)}.
+        </li>
       )}
-      {cash && (fallsAfterTarget || warnings.length > 0) && (
-        <Warnings>
-          {fallsAfterTarget && (
-            <li>
-              Setelah target, kas turun sampai {rupiah(cash.lowestAfterTarget)} pada {shortDate(cash.lowestAfterTargetDate)}.
-            </li>
-          )}
-          {warnings.map((warning) => (
-            <li key={warning}>{withMinus(warning)}</li>
-          ))}
-        </Warnings>
-      )}
-    </>
+      {warnings.map((warning) => (
+        <li key={warning}>{withMinus(warning)}</li>
+      ))}
+    </Warnings>
   )
 }
 

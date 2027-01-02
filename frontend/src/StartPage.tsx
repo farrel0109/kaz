@@ -5,7 +5,7 @@ import { LoginForm, NewBusinessForm } from './BusinessForms'
 import { DemoPreview } from './DemoPreview'
 import { Horizon } from './Horizon'
 import { LandingSections } from './LandingSections'
-import { useReveal } from './motion'
+import { usePointerLight, useReveal } from './motion'
 
 interface Props {
   isOpening: boolean
@@ -18,7 +18,9 @@ interface Props {
 export function StartPage({ isOpening, notice, onOpenDemo, onCreated, onLoggedIn }: Props) {
   const pageRef = useRef<HTMLDivElement>(null)
   useReveal(pageRef)
+  usePointerLight(pageRef)
   const [form, setForm] = useState<'create' | 'login' | null>(null)
+  const openerRef = useRef<HTMLButtonElement>(null)
   const [isCreationOpen, setIsCreationOpen] = useState(true)
 
   useEffect(() => {
@@ -50,6 +52,17 @@ export function StartPage({ isOpening, notice, onOpenDemo, onCreated, onLoggedIn
     if (form) pageRef.current?.querySelector('.hero > .slip')?.scrollIntoView()
   }, [form])
 
+  function openForm(next: 'create' | 'login', opener: HTMLButtonElement) {
+    openerRef.current = opener
+    setForm(next)
+  }
+
+  /** Tanpa ini, fokus keyboard hilang bersama formulirnya. */
+  function closeForm() {
+    setForm(null)
+    openerRef.current?.focus()
+  }
+
   const demoButton = (
     <button type="button" className="button button-glow" onClick={onOpenDemo} disabled={isOpening}>
       {isOpening ? 'Menyiapkan demo…' : 'Coba demo'}
@@ -65,7 +78,7 @@ export function StartPage({ isOpening, notice, onOpenDemo, onCreated, onLoggedIn
           <a href="#kendali">Kendali Anda</a>
           <a href="#tanya-jawab">Tanya jawab</a>
         </nav>
-        <button type="button" className="button" aria-expanded={form === 'login'} onClick={() => setForm('login')}>
+        <button type="button" className="button" aria-expanded={form === 'login'} onClick={(event) => openForm('login', event.currentTarget)}>
           Masuk dengan kode
         </button>
       </header>
@@ -74,7 +87,7 @@ export function StartPage({ isOpening, notice, onOpenDemo, onCreated, onLoggedIn
         <div className="hero">
           <div className="hero-intro">
             <Horizon />
-            <p className="pill">Untuk pemilik grosir kecil</p>
+            <p className="pill">Untuk Gen Z yang mengelola grosir kecil</p>
             <h1>
               <span>Gaji sebentar lagi jatuh tempo,</span> <span>kas belum cukup.</span>
             </h1>
@@ -85,7 +98,7 @@ export function StartPage({ isOpening, notice, onOpenDemo, onCreated, onLoggedIn
             <div className="buttons">
               {demoButton}
               {isCreationOpen && (
-                <button type="button" className="button" aria-expanded={form === 'create'} onClick={() => setForm('create')}>
+                <button type="button" className="button" aria-expanded={form === 'create'} onClick={(event) => openForm('create', event.currentTarget)}>
                   Mulai untuk usaha saya
                 </button>
               )}
@@ -97,8 +110,8 @@ export function StartPage({ isOpening, notice, onOpenDemo, onCreated, onLoggedIn
               {notice}
             </p>
           </div>
-          {form === 'create' && <NewBusinessForm onCreated={onCreated} onCancel={() => setForm(null)} />}
-          {form === 'login' && <LoginForm onOpen={onLoggedIn} onCancel={() => setForm(null)} />}
+          {form === 'create' && <NewBusinessForm onCreated={onCreated} onCancel={closeForm} />}
+          {form === 'login' && <LoginForm onOpen={onLoggedIn} onCancel={closeForm} />}
           {form === null && <DemoPreview />}
         </div>
 
@@ -106,7 +119,7 @@ export function StartPage({ isOpening, notice, onOpenDemo, onCreated, onLoggedIn
 
         <section className="closing reveal" aria-labelledby="closing-title">
           <Horizon />
-          <h2 id="closing-title">Lihat kasusnya dulu, lalu putuskan sendiri.</h2>
+          <h2 id="closing-title">Kelola kas grosir ala Gen Z, tanpa drama.</h2>
           {demoButton}
           {/* Pesan yang sama sudah dibacakan di atas. Di sini supaya terlihat di dekat tombolnya. */}
           {notice && (
@@ -122,7 +135,7 @@ export function StartPage({ isOpening, notice, onOpenDemo, onCreated, onLoggedIn
 
       <footer className="landing-foot">
         <p>KaZ, agen kas untuk grosir kecil</p>
-        <p>Semua nama dan angka di halaman ini fiktif.</p>
+        <p>Nama toko, supplier, dan angka kas di halaman ini fiktif.</p>
       </footer>
     </div>
   )

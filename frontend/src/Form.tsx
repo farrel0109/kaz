@@ -37,19 +37,43 @@ export function Slip({ title, heading: Heading = 'h4', save, sending = 'Menyimpa
   )
 }
 
+/** Kelompok isian di dalam formulir yang panjang. */
+export function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <fieldset className="group">
+      <legend>{title}</legend>
+      <div className="fields">{children}</div>
+    </fieldset>
+  )
+}
+
 interface FieldProps {
   label: string
   hint?: string
+  /** Satuan ditulis di dalam kotak isian. Pembaca layar membacanya bersama label. */
+  unit?: 'Rp' | 'hari'
+  /** Selebar formulir, tidak berbagi baris dengan isian lain. */
+  isWide?: boolean
   children: (id: string, hintId: string | undefined) => ReactNode
 }
 
-export function Field({ label, hint, children }: FieldProps) {
+export function Field({ label, hint, unit, isWide, children }: FieldProps) {
   const id = useId()
   const hintId = hint && `${id}-hint`
   return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      {children(id, hintId)}
+    <div className={isWide ? 'field is-wide' : 'field'}>
+      <label htmlFor={id}>
+        {label}
+        {unit && <span className="sr-only"> ({unit})</span>}
+      </label>
+      {unit ? (
+        <div className={`unit unit-${unit.toLowerCase()}`}>
+          {children(id, hintId)}
+          <span aria-hidden="true">{unit}</span>
+        </div>
+      ) : (
+        children(id, hintId)
+      )}
       {hint && (
         <p id={hintId} className="small">
           {hint}
@@ -66,16 +90,16 @@ interface AmountProps {
   initial?: number
 }
 
-export function Amount({ label = 'Nominal (Rp)', name = 'amount', hint, initial }: AmountProps) {
+export function Amount({ label = 'Nominal', name = 'amount', hint, initial }: AmountProps) {
   return (
-    <Field label={label} hint={hint}>
+    <Field label={label} hint={hint} unit="Rp">
       {(id, hintId) => (
         <input
           id={id}
           aria-describedby={hintId}
           name={name}
           inputMode="numeric"
-          placeholder="7.000.000"
+          placeholder="Misalnya 7.000.000"
           defaultValue={initial === undefined ? undefined : plainNumber(initial)}
           autoComplete="off"
           required
@@ -93,7 +117,41 @@ export function Check({ name, label, required }: { name: string; label: string; 
   return (
     <label className="check">
       <input type="checkbox" name={name} required={required} />
-      {label}
+      <span>{label}</span>
     </label>
+  )
+}
+
+interface ChoiceProps<T extends string> {
+  label: string
+  name: string
+  options: [value: T, label: string, note?: string][]
+  initial: T
+  onPick?: (value: T) => void
+  autoFocus?: boolean
+}
+
+/** Pilihan yang sedikit langsung terlihat semua, tanpa membuka daftar. */
+export function Choice<T extends string>({ label, name, options, initial, onPick, autoFocus }: ChoiceProps<T>) {
+  return (
+    <fieldset className="field is-wide">
+      <legend>{label}</legend>
+      <div className="choice">
+        {options.map(([value, text, note]) => (
+          <label key={value}>
+            <input
+              type="radio"
+              name={name}
+              value={value}
+              defaultChecked={value === initial}
+              autoFocus={autoFocus && value === initial}
+              onChange={() => onPick?.(value)}
+            />
+            {text}
+            {note && <span className="small">{note}</span>}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   )
 }

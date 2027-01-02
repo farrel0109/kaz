@@ -61,7 +61,7 @@ export function ExecutePlan({ client, plan, isLocked, onChanged }: Props) {
 
   return (
     <>
-      <div className="execute-bar">
+      <div className={approved === total ? 'execute-bar is-ready' : 'execute-bar'}>
         <div className="progress" aria-hidden="true">
           {plan.actions.map((action) => (
             <i key={action.id} className={action.status === 'APPROVED' ? 'is-done' : undefined} />

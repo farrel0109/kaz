@@ -184,16 +184,18 @@ export function ActionCard({ client, action, today, isPaid, isLocked, onChanged,
 
       {!isRejected && !isExecuted && isAsking && (
         <form className="slip" onSubmit={reject}>
-          <label htmlFor={`${id}-reason`}>Kenapa aksi ini ditolak?</label>
-          <textarea
-            id={`${id}-reason`}
-            name="reason"
-            rows={2}
-            maxLength={500}
-            placeholder="Misalnya: pelanggan lama, jangan ditagih dulu"
-            readOnly={isSending}
-            autoFocus
-          />
+          <div className="field">
+            <label htmlFor={`${id}-reason`}>Kenapa aksi ini ditolak?</label>
+            <textarea
+              id={`${id}-reason`}
+              name="reason"
+              rows={2}
+              maxLength={500}
+              placeholder="Misalnya: pelanggan lama, jangan ditagih dulu"
+              readOnly={isSending}
+              autoFocus
+            />
+          </div>
           <div className="buttons">
             <button type="submit" className="button button-reject" disabled={isSending || isLocked}>
               {isSending ? 'Menyimpan penolakan…' : 'Tolak aksi ini'}
@@ -214,8 +216,10 @@ export function ActionCard({ client, action, today, isPaid, isLocked, onChanged,
             Alasan Anda: {proposal.reason}
             {!proposal.fromLlm && ' (Layanan AI tidak menjawab, jadi ini usulan bawaan.)'}
           </p>
-          <label htmlFor={`${id}-until`}>Berlaku sampai</label>
-          <input id={`${id}-until`} name="validUntil" type="date" min={today} defaultValue={proposal.validUntil} required />
+          <div className="field">
+            <label htmlFor={`${id}-until`}>Berlaku sampai</label>
+            <input id={`${id}-until`} name="validUntil" type="date" min={today} defaultValue={proposal.validUntil} required />
+          </div>
           <div className="buttons">
             <button type="submit" className="button button-main" disabled={isSending || isLocked}>
               Simpan aturan dan susun rencana baru

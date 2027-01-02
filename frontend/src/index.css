@@ -102,8 +102,7 @@ h3 {
   font-size: 1.0625rem;
 }
 
-h4,
-.slip h3 {
+h4 {
   font-size: 1rem;
 }
 
@@ -743,10 +742,6 @@ a.button {
   cursor: pointer;
 }
 
-.landing .slot {
-  cursor: default;
-}
-
 .bar {
   position: absolute;
   inset-inline: 0;
@@ -1124,15 +1119,9 @@ a.button {
 }
 
 .ask-line {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.5rem;
-}
-
-.ask .ask-line input {
-  flex: 1 1 14rem;
-  min-width: 0;
-  max-width: none;
 }
 
 .answer {
@@ -1432,32 +1421,138 @@ a.button {
   background: var(--moss-light);
 }
 
-/* Formulir */
+/* Formulir. Satu kolom di HP, paling banyak dua kolom di layar lebar. */
 .slip {
   display: grid;
-  gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
   padding: 1rem;
-  border-radius: var(--radius-in);
+  border-radius: 1rem;
   background: var(--raised);
 }
 
-.slip textarea,
-.slip select,
-.slip input {
+.slip:has(.fields) {
+  max-width: 44rem;
+}
+
+.slip > :is(h2, h3) {
+  font-size: 1.25rem;
+}
+
+/* Formulir dengan satu pertanyaan: pertanyaannya menjadi judul. */
+.slip > h4,
+.slip > .field:first-child > label {
+  font-size: 1.0625rem;
+  font-weight: 500;
+}
+
+.leave-dialog {
+  width: min(28rem, 100% - 2rem);
+  margin: auto;
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+}
+
+/* .slip memakai display: grid, yang akan menampilkan dialog yang sudah ditutup. */
+.leave-dialog:not([open]) {
+  display: none;
+}
+
+.leave-dialog::backdrop {
+  background: rgb(18 19 18 / 0.75);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  gap: 1rem;
+}
+
+.fields > :is(p, .group, .is-wide, .check) {
+  grid-column: 1 / -1;
+}
+
+/* Dua pilihan centang yang berurutan berbagi satu baris. */
+.fields > .check + .check,
+.fields > .check:has(+ .check) {
+  grid-column: auto;
+}
+
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 0.4rem;
+}
+
+.field > label,
+.field > legend {
+  font-size: 0.9375rem;
+}
+
+:is(.group, fieldset.field) {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Jarak bawaan legend tidak mengikuti gap. */
+.field > legend {
+  margin-bottom: 0.4rem;
+  padding: 0;
+}
+
+.group > legend {
+  margin-bottom: 0.75rem;
+  padding: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.group + .group,
+.group + .check {
+  margin-top: 0.75rem;
+}
+
+.slip :where(textarea, select, input:not([type='checkbox'], [type='radio'])) {
   width: 100%;
-  min-height: 2.75rem;
-  padding: 0.5rem 0.65rem;
+  min-height: 3rem;
+  padding: 0.6rem 0.9rem;
   border: 1px solid var(--edge);
-  border-radius: 0.5rem;
-  background: var(--ground);
+  border-radius: var(--radius-in);
+  background-color: var(--ground);
   color: inherit;
   font: inherit;
   resize: vertical;
+  transition: border-color 150ms ease-out;
 }
 
-.slip select,
-.slip input {
-  max-width: 16rem;
+.slip :where(textarea, select, input):hover:enabled {
+  border-color: var(--muted);
+}
+
+/* Garis fokus menggantikan garis tepi, jadi kotaknya tidak bergaris dua. */
+.slip :is(textarea, select):focus-visible,
+.slip input:not([type='checkbox'], [type='radio']):focus-within {
+  outline-offset: -1px;
+}
+
+.slip :user-invalid {
+  border-color: var(--warn);
+}
+
+.slip select {
+  appearance: none;
+  padding-right: 2.75rem;
+  background: var(--ground)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b6baaf' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right 0.9rem center / 1.25rem;
+  text-overflow: ellipsis;
+  cursor: pointer;
 }
 
 .slip ::placeholder {
@@ -1465,29 +1560,141 @@ a.button {
   opacity: 1;
 }
 
-.fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
-  gap: 0.9rem 1.25rem;
+/* Satuan di dalam kotak isian. */
+.unit {
+  position: relative;
+  font-variant-numeric: tabular-nums;
 }
 
-.field {
+.unit > span {
+  position: absolute;
+  inset-block: 0;
   display: grid;
-  align-content: start;
-  gap: 0.25rem;
+  align-items: center;
+  color: var(--muted);
+  pointer-events: none;
 }
 
-.slip .check {
+.unit-rp > span {
+  left: 0.9rem;
+}
+
+.unit-rp > input {
+  padding-left: 2.6rem;
+}
+
+.unit-hari > span {
+  right: 0.9rem;
+}
+
+.unit-hari > input {
+  padding-right: 3.5rem;
+  appearance: textfield;
+}
+
+.unit-hari > input::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+/* Pilihan yang sedikit. Tampilannya sama dengan tombol pilihan di halaman lain. */
+.choice {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  padding: 0.1875rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-in);
+  background: var(--ground);
+}
+
+.choice label {
+  position: relative;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.25rem;
+  border-radius: 0.5rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+}
+
+.choice label:hover {
+  color: var(--text);
+}
+
+.choice label:has(:checked) {
+  background: var(--jungle);
+  box-shadow: inset 0 0 0 1px var(--moss);
+  color: var(--text);
+}
+
+.choice label:has(:checked) .small {
+  color: inherit;
+}
+
+.choice input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.choice label:has(:focus-visible) {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+.check {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  min-height: 2.75rem;
+  gap: 0.75rem;
+  min-height: 3rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid #5a5c57;
+  border-radius: var(--radius-in);
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.check:hover {
+  border-color: var(--edge);
+}
+
+.check:has(:checked) {
+  border-color: var(--moss);
+  background: var(--jungle);
+}
+
+.check:has(:user-invalid) {
+  border-color: var(--warn);
+}
+
+/* Garis fokus mengelilingi seluruh kotaknya, bukan hanya tanda centangnya. */
+.check:has(:focus-visible) {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
 }
 
 .slip .check input {
   flex: none;
-  width: 1.4rem;
-  min-height: 1.4rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  outline: none;
+  cursor: inherit;
+}
+
+.slip > .buttons {
+  margin-top: 0.25rem;
+}
+
+.slip > .buttons > .button {
+  min-height: 3rem;
 }
 
 .notice {
@@ -1500,6 +1707,24 @@ a.button {
 
 .notice h2 {
   font-size: 1.0625rem;
+}
+
+.notice > .button {
+  margin-top: 0.75rem;
+}
+
+/* Selama usulan aturan masih ditanyakan, rencana baru disusun dari jawaban itu. */
+.panel:has(.action > .slip) > .notice > .button {
+  display: none;
+}
+
+.optional-note {
+  margin-top: 0.75rem;
+}
+
+/* Teks "Hapus" sejajar dengan tombol lain saat turun ke baris berikutnya. */
+.past .buttons > .button-plain {
+  margin-inline-start: -0.5rem;
 }
 
 h2 + .notice {
@@ -1561,11 +1786,6 @@ h2 + .notice {
   user-select: all;
 }
 
-/* Pernyataan nama samaran harus terbaca utuh, tidak dijepit setengah kolom. */
-.hero .check {
-  grid-column: 1 / -1;
-}
-
 .top h1:focus-visible {
   outline-offset: 2px;
 }
@@ -1574,13 +1794,9 @@ h2 + .measure {
   margin-top: 0.5rem;
 }
 
-.slip .code-input {
-  max-width: 22rem;
-}
-
 .page > .slip,
 .hero > .slip {
-  padding: 1.25rem 1rem;
+  padding: 1.25rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--panel);
@@ -1647,6 +1863,21 @@ h2 + .measure {
     padding: 1.5rem;
   }
 
+  .slip {
+    padding: 1.25rem;
+  }
+
+  .page > .slip,
+  .hero > .slip {
+    padding: 1.75rem;
+  }
+
+  /* Satu tanggal atau nominal tidak perlu selebar formulir. */
+  .slip > .field:not(:first-child),
+  .fields > .field:only-child {
+    max-width: 22rem;
+  }
+
   .results {
     gap: 1rem;
   }
@@ -1658,6 +1889,11 @@ h2 + .measure {
 }
 
 @media (max-width: 40rem) {
+  /* Tombol simpan mudah dijangkau ibu jari. */
+  .slip > .buttons > .button:not(.button-plain) {
+    flex: 1 1 auto;
+  }
+
   .avatar {
     display: none;
   }
@@ -1666,9 +1902,70 @@ h2 + .measure {
     gap: 0.5rem;
   }
 
+  /* Langkah berikutnya tepat di bawah angka utama. Pembandingnya menyusul, dan tidak berisi tombol, jadi urutan Tab tetap sama. */
+  .page:not([hidden]) > :is(.results, .summary) {
+    display: contents;
+  }
+
+  .result-others {
+    order: 1;
+  }
+
+  .summary > .warnings {
+    order: 2;
+  }
+
+  .flows {
+    order: 3;
+  }
+
+  .ask {
+    order: 4;
+  }
+
+  /* Nama usaha cukup di Ringkasan. Label data dan tanggalnya tetap ada, sebaris dengan judul. */
+  .top.is-compact {
+    flex-wrap: nowrap;
+    align-items: start;
+  }
+
+  .is-compact .owner > :not(.pill) {
+    display: none;
+  }
+
+  .is-compact .pill {
+    white-space: nowrap;
+  }
+
   /* Setiap tanggal harus selebar jari di HP 360 px. */
   .month {
     margin-inline: -0.6rem;
+  }
+}
+
+/* Di HP 320 px, kalender memakai seluruh lebar kartunya. */
+@media (max-width: 22rem) {
+  .month {
+    gap: 0;
+    margin-inline: -1rem;
+  }
+}
+
+/* Tinggi layar HP di dalam browser: bilahnya satu baris, supaya aksinya tetap terbaca. Jumlahnya sudah ada di ruas dan judulnya. */
+@media (max-width: 40rem) and (max-height: 48rem) {
+  .execute-bar {
+    gap: 0.375rem 1rem;
+    padding-block: 0.5rem;
+  }
+
+  /* Baru menempel saat tombolnya bisa dipakai. */
+  .execute-bar:not(.is-ready) {
+    position: static;
+    box-shadow: none;
+  }
+
+  .execute-bar .small {
+    display: none;
   }
 }
 
@@ -1742,7 +2039,7 @@ h2 + .measure {
   }
 
   /* Di layar lebar, peringatan muat di antara hasil dan langkah berikutnya. Di HP, langkah berikutnya didahulukan. */
-  .summary > :is(.warnings, .measure) {
+  .summary > .warnings {
     order: -1;
     grid-column: 1 / -1;
   }

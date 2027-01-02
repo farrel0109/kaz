@@ -77,16 +77,18 @@ export function CustomerReply({ client, action, today, isLocked, onChanged, onRu
 
       {step === 'writing' && (
         <form className="slip" onSubmit={read}>
-          <label htmlFor={`${id}-reply`}>Apa balasan {action.targetName}?</label>
-          <textarea
-            id={`${id}-reply`}
-            name="reply"
-            rows={3}
-            maxLength={1000}
-            placeholder="Tempel balasannya di sini, misalnya: baru bisa tanggal 28"
-            readOnly={isSending}
-            autoFocus
-          />
+          <div className="field">
+            <label htmlFor={`${id}-reply`}>Apa balasan {action.targetName}?</label>
+            <textarea
+              id={`${id}-reply`}
+              name="reply"
+              rows={3}
+              maxLength={1000}
+              placeholder="Tempel balasannya di sini, misalnya: baru bisa tanggal 28"
+              readOnly={isSending}
+              autoFocus
+            />
+          </div>
           <div className="buttons">
             <button type="submit" className="button button-main" disabled={isSending || isLocked}>
               {isSending ? 'Membaca balasan…' : 'Baca balasan'}
@@ -112,8 +114,10 @@ export function CustomerReply({ client, action, today, isLocked, onChanged, onRu
                 ? 'Balasan ini tidak menyebut waktu bayar yang jelas. Isi tanggalnya jika Anda sudah tahu.'
                 : 'Agen tidak bisa membaca tanggalnya. Isi sendiri tanggal janjinya.'}
           </p>
-          <label htmlFor={`${id}-date`}>Tanggal janji bayar</label>
-          <input id={`${id}-date`} name="promisedDate" type="date" min={today} defaultValue={step.promisedDate ?? ''} required />
+          <div className="field">
+            <label htmlFor={`${id}-date`}>Tanggal janji bayar</label>
+            <input id={`${id}-date`} name="promisedDate" type="date" min={today} defaultValue={step.promisedDate ?? ''} required />
+          </div>
           <div className="buttons">
             <button type="submit" className="button button-main" disabled={isSending || isLocked}>
               {isSending ? 'Menyimpan…' : 'Simpan janji bayar'}

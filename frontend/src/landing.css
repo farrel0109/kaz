@@ -1,4 +1,35 @@
-/* Halaman awal. Warna, tombol, kartu hasil, dan grafiknya memakai index.css. */
+/* Halaman awal. Warna, tombol, kartu hasil, dan grafiknya memakai index.css.
+   Cahayanya mengikuti mouse: oranye di kiri (hari ini, kas kurang), hijau di kanan (tanggal target, kas cukup). */
+@property --lit {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --at {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0.5;
+}
+
+@property --reach {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@property --left {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+
+@property --right {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+
 .landing {
   --edge-space: max(1rem, (100vw - 70rem) / 2);
   overflow-x: clip;
@@ -193,7 +224,11 @@
 .beams i {
   flex: 1;
   background: linear-gradient(90deg, rgb(18 19 18 / 0.85), transparent 30% 70%, rgb(18 19 18 / 0.85));
-  box-shadow: inset 0 calc((1 - var(--tall)) * 34rem) 4rem rgb(18 19 18 / 0.8);
+  /* Tiang di dekat mouse naik, yang jauh turun dan meredup. Lebar layar dibagi 16 hari.
+     Tidak ada yang lebih terang dari tiang tertinggi, supaya judul di atasnya tetap terbaca. */
+  --far: min(1, max(var(--at) * 16 - 0.5 - var(--i), var(--i) + 0.5 - var(--at) * 16) / 3.5);
+  background-color: rgb(18 19 18 / calc(0.62 * var(--reach) * var(--far)));
+  box-shadow: inset 0 calc(max(0, 1 - var(--tall) + var(--reach) * (0.6 * var(--far) - 0.45)) * 34rem) 4rem rgb(18 19 18 / 0.8);
 }
 
 .planet {
@@ -206,7 +241,7 @@
   border-radius: 50%;
   background:
     linear-gradient(var(--ground), var(--ground)) padding-box,
-    linear-gradient(90deg, var(--warn) 18%, #fff 50%, var(--enough) 82%) border-box;
+    linear-gradient(90deg, var(--warn) 16%, #fff calc(17% + 66% * var(--at)), var(--enough) 84%) border-box;
   box-shadow:
     -3rem -0.5rem 3rem rgb(242 125 22 / 0.5),
     3rem -0.5rem 3rem rgb(107 133 74 / 0.55);
@@ -282,17 +317,43 @@
   padding: 1.25rem 1rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
+  /* Cahaya sudut berpindah ke mouse, tidak ditambah, supaya teks abu-abu tetap terbaca. */
   background:
-    radial-gradient(18rem 10rem at 0 0, var(--left), transparent),
-    radial-gradient(18rem 10rem at 100% 0, var(--right), transparent),
+    var(--pointer-light),
+    radial-gradient(18rem 10rem at 0 0, color-mix(in srgb, var(--left) calc(100% - 100% * var(--lit)), transparent), transparent),
+    radial-gradient(18rem 10rem at 100% 0, color-mix(in srgb, var(--right) calc(100% - 100% * var(--lit)), transparent), transparent),
     var(--panel);
 }
 
+.glow,
+.answers > div {
+  --pointer-light: radial-gradient(
+    18rem circle at calc(var(--pointer-x, 0.5) * 100%) calc(var(--pointer-y, 0.5) * 100%),
+    color-mix(
+      in srgb,
+      color-mix(in srgb, var(--lava), var(--moss) calc(var(--pointer-x, 0.5) * 100%)) calc(var(--lit) * 22%),
+      transparent
+    ),
+    transparent
+  );
+}
+
+/* Kartu keputusan: kedua sudutnya menjadi hijau jika disetujui, oranye jika ditolak. */
 .glow-corners {
+  --left: rgb(242 125 22 / 0.55);
+  --right: rgb(107 133 74 / 0.6);
   background:
-    radial-gradient(20rem 14rem at 0 0, rgb(242 125 22 / 0.55), transparent),
-    radial-gradient(20rem 14rem at 100% 100%, rgb(107 133 74 / 0.6), transparent),
+    radial-gradient(20rem 14rem at 0 0, var(--left), transparent),
+    radial-gradient(20rem 14rem at 100% 100%, var(--right), transparent),
     var(--panel);
+}
+
+.control-yes {
+  --left: rgb(107 133 74 / 0.6);
+}
+
+.control-no {
+  --right: rgb(242 125 22 / 0.55);
 }
 
 .features {
@@ -318,7 +379,7 @@
 }
 
 .features h3 + p,
-.three p,
+.journey p,
 .answers p {
   margin-top: 0.5rem;
   color: var(--muted);
@@ -369,35 +430,90 @@
   margin-top: 0.5rem;
 }
 
-.sample-buttons span {
-  padding: 0.6rem;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-in);
-  text-align: center;
+.sample-buttons [aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--panel),
+    0 0 0 4px currentcolor;
 }
 
-.sample-buttons span:last-child {
-  border-color: var(--moss-light);
-  background: var(--moss-light);
-  color: var(--on-color);
-  font-weight: 600;
+.sample-buttons .button-main[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--panel),
+    0 0 0 4px var(--moss-light);
+}
+
+/* Garis ganda berarti jumlah, sama seperti di nota dan di rencana. */
+.sample-result {
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+  margin-top: 0.5rem;
+  padding-top: 0.875rem;
+  border-top: 4px double var(--edge);
+}
+
+/* Tinggi dua baris, supaya kartunya tidak berubah ukuran setelah memilih. */
+.sample-result > :last-child {
+  min-height: 3em;
+}
+
+/* Penggeser hari, sejajar dengan bidang grafik di atasnya. */
+.day-pick {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.day-pick label {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.day-pick input {
+  width: 100%;
+  height: 2.75rem;
+  margin: 0;
+  cursor: pointer;
+}
+
+.day-pick dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+}
+
+.day-pick dl > div {
+  min-width: 8.5rem;
+}
+
+.day-pick dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.day-pick dd {
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Urutannya nyata, jadi langkahnya bernomor. */
-.three {
+.journey {
   display: grid;
   gap: 2rem 1rem;
   list-style: none;
   counter-reset: step;
 }
 
-.three li {
+/* Di HP nomornya di kiri, supaya enam langkah tidak menjadi terlalu panjang. */
+.journey li {
   position: relative;
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  align-content: start;
   padding-top: 0.875rem;
   counter-increment: step;
 }
 
-.three li::after {
+.journey li::after {
   content: '';
   position: absolute;
   inset: 0 0 auto;
@@ -405,18 +521,43 @@
   background: var(--warn);
 }
 
-.three li:nth-child(2)::after {
+/* Dari kas kurang (oranye) ke kas cukup (hijau), seperti cahaya di pembuka. */
+.journey li:nth-child(n + 3)::after {
   background: #fff;
 }
 
-.three li:nth-child(3)::after {
+.journey li:nth-child(n + 5)::after {
   background: var(--enough);
 }
 
-.three li::before {
+.journey li::before {
   content: counter(step);
+  grid-row: span 2;
   font-size: 2rem;
   font-weight: 500;
+  line-height: 1;
+}
+
+/* Data survei, bukan angka kasus demo, jadi dipisahkan dan sumbernya ditulis. */
+.survey {
+  max-width: 34rem;
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+  text-wrap: pretty;
+}
+
+.survey small {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.survey a {
+  display: inline-block;
+  padding-block: 0.75rem;
+  color: var(--text);
 }
 
 .checks {
@@ -447,7 +588,7 @@
   padding: 1.25rem 1rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--panel);
+  background: var(--pointer-light), var(--panel);
 }
 
 .answers h3 {
@@ -485,7 +626,7 @@
 
 .wordmark {
   margin-top: 1rem;
-  background: linear-gradient(90deg, var(--lava), #fff 50%, var(--moss));
+  background: linear-gradient(90deg, var(--lava), #fff calc(100% * var(--at)), var(--moss));
   background-clip: text;
   color: transparent;
   font-size: var(--word);
@@ -607,7 +748,7 @@
     gap: 2rem;
   }
 
-  .three {
+  .journey {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
@@ -752,39 +893,133 @@
     animation-delay: 900ms;
   }
 
-  .three li::after {
+  .journey li::after {
     animation: grow 700ms var(--ease) backwards;
     transform-origin: left;
   }
 
-  .three li > *,
-  .three li::before {
-    animation: appear 600ms ease-out 200ms backwards;
+  .journey li > *,
+  .journey li::before {
+    animation: appear 600ms ease-out 100ms backwards;
   }
 
-  .three li:nth-child(2)::after,
+  .journey li:nth-child(2)::after,
+  .journey li:nth-child(2) > *,
+  .journey li:nth-child(2)::before {
+    animation-delay: 200ms;
+  }
+
+  .journey li:nth-child(3)::after,
+  .journey li:nth-child(3) > *,
+  .journey li:nth-child(3)::before {
+    animation-delay: 400ms;
+  }
+
+  .journey li:nth-child(4)::after,
+  .journey li:nth-child(4) > *,
+  .journey li:nth-child(4)::before {
+    animation-delay: 600ms;
+  }
+
+  .journey li:nth-child(5)::after,
+  .journey li:nth-child(5) > *,
+  .journey li:nth-child(5)::before {
+    animation-delay: 800ms;
+  }
+
+  .journey li:nth-child(6)::after,
+  .journey li:nth-child(6) > *,
+  .journey li:nth-child(6)::before {
+    animation-delay: 1000ms;
+  }
+
   .checks li:nth-child(2) .icon path {
     animation-delay: 450ms;
   }
 
-  .three li:nth-child(2) > *,
-  .three li:nth-child(2)::before,
   .checks li:nth-child(3) .icon path {
     animation-delay: 650ms;
   }
 
-  .three li:nth-child(3)::after,
   .checks li:nth-child(4) .icon path {
     animation-delay: 850ms;
   }
 
-  .three li:nth-child(3) > *,
-  .three li:nth-child(3)::before {
+  .checks li:nth-child(5) .icon path {
     animation-delay: 1050ms;
   }
 
   .wordmark {
     animation: lift 1.4s var(--ease) 200ms backwards;
+  }
+}
+
+/* Hanya untuk mouse. Di layar sentuh, :hover tertinggal setelah disentuh. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .glow,
+  .answers > div {
+    transition: --lit 350ms ease-out;
+  }
+
+  :is(.glow:not(.glow-corners), .answers > div):hover {
+    --lit: 1;
+  }
+
+  .hero,
+  .closing {
+    transition:
+      --at 500ms var(--ease),
+      --reach 500ms ease-out;
+  }
+
+  :is(.hero, .closing):hover {
+    --at: var(--pointer-x, 0.5);
+    --reach: 1;
+  }
+
+  /* Cukup satu cahaya yang bergerak. */
+  .sweep {
+    transition: opacity 400ms ease-out;
+  }
+
+  :is(.hero, .closing):hover .sweep {
+    opacity: 0;
+  }
+
+  /* Langkah yang ditunjuk menyala bersama langkah sebelumnya, karena urutannya nyata. */
+  .journey li::after {
+    transition:
+      opacity 300ms ease-out,
+      height 300ms var(--ease);
+  }
+
+  .journey:hover li::after {
+    opacity: 0.3;
+  }
+
+  .journey li:hover::after,
+  .journey li:has(~ li:hover)::after {
+    height: 4px;
+    opacity: 1;
+  }
+}
+
+@media (hover: hover) {
+  /* Contoh yang menggeser grafik ke harinya. */
+  .samples > div.sample {
+    transition: border-color 200ms ease-out;
+  }
+
+  .samples > div.sample:hover {
+    border-color: var(--enough);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .glow-corners {
+    transition:
+      --left 500ms ease-out,
+      --right 500ms ease-out;
   }
 }
 

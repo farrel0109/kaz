@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react'
 import type { CashEntry, Client, Invoice, PurchaseOrder } from './api'
-import { Amount, Check, Field, Slip } from './Form'
+import { Amount, Check, Choice, Field, Slip } from './Form'
 import { BAD_AMOUNT, NAME_LENGTH, readForm } from './formData'
 import { certaintyText, parseRupiah, rupiah } from './format'
 import { useSend } from './useSend'
@@ -13,6 +13,12 @@ interface FormProps {
 }
 
 const NEW = 'new'
+
+const directions: [CashEntry['direction'], string][] = [
+  ['In', 'Kas masuk'],
+  ['Out', 'Kas keluar'],
+]
+const certainties = Object.entries(certaintyText) as [CashEntry['certainty'], string][]
 
 export function InvoiceForm({ client, onSaved, onCancel, invoices }: FormProps & { invoices: Invoice[] }) {
   const customers = unique(invoices.map((i) => [i.customerId, i.customerName]))
@@ -37,7 +43,7 @@ export function InvoiceForm({ client, onSaved, onCancel, invoices }: FormProps &
       {customerId === NEW && (
         <>
           <Field label="Nama pelanggan baru">{(id) => <input id={id} name="name" maxLength={NAME_LENGTH} required />}</Field>
-          <Field label="Biasanya telat bayar berapa hari?" hint="Isi 0 jika selalu tepat waktu.">
+          <Field label="Biasanya telat bayar" hint="Isi 0 jika selalu tepat waktu." unit="hari">
             {(id, hintId) => <input id={id} aria-describedby={hintId} name="avgDaysLate" type="number" min={0} max={365} required />}
           </Field>
         </>
@@ -78,13 +84,13 @@ export function PurchaseOrderForm({ client, onSaved, onCancel, purchaseOrders, i
       <Party label="Supplier" newLabel="Supplier baru" parties={suppliers} value={supplierId} onChange={setSupplierId} />
       {supplierId === NEW && (
         <>
-          <Field label="Nama supplier baru">{(id) => <input id={id} name="name" maxLength={NAME_LENGTH} required />}</Field>
+          <Field label="Nama supplier baru" isWide>{(id) => <input id={id} name="name" maxLength={NAME_LENGTH} required />}</Field>
           <Check name="allowsPartialPayment" label="Supplier ini mau dibayar sebagian" />
         </>
       )}
       <Amount />
       <Field label="Tanggal bayar">{(id) => <input id={id} name="payDate" type="date" required />}</Field>
-      <Field label="Sisa stok barang ini (hari)" hint={isDemo ? undefined : 'Sisa per hari ini. Besok berkurang sendiri satu hari.'}>
+      <Field label="Sisa stok barang ini" unit="hari" isWide hint={isDemo ? undefined : 'Sisa per hari ini. Besok berkurang sendiri satu hari.'}>
         {(id, hintId) => <input id={id} aria-describedby={hintId} name="stockDaysLeft" type="number" min={0} max={365} required />}
       </Field>
       <Check name="isBestSeller" label="Barang terlaris" />
@@ -112,32 +118,13 @@ export function CashForm({ client, today, onSaved, onCancel }: FormProps) {
 
   return (
     <Slip title="Perkiraan kas baru" heading="h3" save="Simpan perkiraan" {...{ isSending, error, onCancel }} onSubmit={save}>
-      <Field label="Jenis">
-        {(id) => (
-          <select id={id} value={direction} onChange={(e) => setDirection(e.target.value as CashEntry['direction'])} autoFocus>
-            <option value="In">Kas masuk</option>
-            <option value="Out">Kas keluar</option>
-          </select>
-        )}
-      </Field>
-      <Field label="Kategori">
+      <Choice label="Jenis" name="direction" options={directions} initial="In" onPick={setDirection} autoFocus />
+      <Field label="Kategori" isWide>
         {(id) => <input id={id} name="category" maxLength={NAME_LENGTH} placeholder="Misalnya: sewa gudang" required />}
       </Field>
       <Amount />
       <Field label="Tanggal">{(id) => <input id={id} name="entryDate" type="date" min={today} required />}</Field>
-      {direction === 'In' && (
-        <Field label="Seberapa pasti?">
-          {(id) => (
-            <select id={id} name="certainty" defaultValue="Uncertain">
-              {Object.entries(certaintyText).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-      )}
+      {direction === 'In' && <Choice label="Seberapa pasti?" name="certainty" options={certainties} initial="Uncertain" />}
     </Slip>
   )
 }
@@ -152,7 +139,7 @@ interface PartyProps {
 
 function Party({ label, newLabel, parties, value, onChange }: PartyProps) {
   return (
-    <Field label={label}>
+    <Field label={label} isWide>
       {(id) => (
         <select id={id} value={value} onChange={(event) => onChange(event.target.value)} autoFocus>
           {parties.map(([partyId, name]) => (

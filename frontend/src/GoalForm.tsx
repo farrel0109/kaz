@@ -14,7 +14,7 @@ interface FieldsProps {
 export function GoalFields({ goal, today }: FieldsProps) {
   return (
     <>
-      <Field label="Target" hint="Untuk apa kasnya harus cukup?">
+      <Field label="Target" hint="Untuk apa kasnya harus cukup?" isWide>
         {(id, hintId) => (
           <input
             id={id}
@@ -30,7 +30,7 @@ export function GoalFields({ goal, today }: FieldsProps) {
       <Field label="Tanggal target">
         {(id) => <input id={id} name="targetDate" type="date" min={today} defaultValue={goal?.targetDate} required />}
       </Field>
-      <Amount label="Batas minimum kas (Rp)" name="minimumCash" hint="Kas pada tanggal target tidak boleh di bawah ini. Boleh 0." initial={goal?.minimumCash} />
+      <Amount label="Batas minimum kas" name="minimumCash" hint="Kas pada tanggal target tidak boleh di bawah ini. Boleh 0." initial={goal?.minimumCash} />
     </>
   )
 }

@@ -19,7 +19,12 @@ export function DemoPreview() {
       <ResultCards
         title={`Kas ${shortDate(targetDate, true)} dengan rencana`}
         atTarget={after}
-        from={before}
+        before={{
+          cash: before,
+          title: `Kas ${shortDate(targetDate, true)} tanpa tindakan`,
+          statusText: `Kas pada ${shortDate(targetDate, true)} kurang ${rupiah(-before)}.`,
+        }}
+        minimumCash={0}
         isEnough
         statusText={`Kas pada ${shortDate(targetDate, true)} cukup, sisanya ${rupiah(after)}.`}
         others={[
@@ -61,8 +66,23 @@ export function DemoPreview() {
   )
 }
 
-export function DemoChart() {
+interface DemoChartProps {
+  active?: string
+  onHover?: (date: string | null) => void
+  onSelect?: (date: string) => void
+}
+
+export function DemoChart({ active = targetDate, onHover, onSelect }: DemoChartProps) {
   return (
-    <CashChart days={withPlan} baseline={withoutAction} realCash={openingCash} targetDate={targetDate} minimumCash={0} active={targetDate} />
+    <CashChart
+      days={withPlan}
+      baseline={withoutAction}
+      realCash={openingCash}
+      targetDate={targetDate}
+      minimumCash={0}
+      active={active}
+      onHover={onHover}
+      onSelect={onSelect}
+    />
   )
 }

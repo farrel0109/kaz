@@ -15,7 +15,7 @@ interface Props {
 /** Perkiraan yang tanggalnya sudah lewat tidak hilang diam-diam. Pemilik menjawabnya satu per satu. */
 export function PastForecasts({ forecasts, ...shared }: Props) {
   return (
-    <section className="panel" aria-labelledby="past-title">
+    <section className="panel past" aria-labelledby="past-title">
       <h2 id="past-title">Sudah terjadi?</h2>
       <p className="measure">
         Tanggal {forecasts.length === 1 ? 'perkiraan kas ini' : `${forecasts.length} perkiraan kas ini`} sudah lewat. Sebelum Anda jawab, kas

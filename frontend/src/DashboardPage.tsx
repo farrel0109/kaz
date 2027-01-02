@@ -9,7 +9,8 @@ import { ExecutePlan } from './ExecutePlan'
 import { FlowPanel } from './FlowPanel'
 import { rupiah, shortDate } from './format'
 import { GoalForm } from './GoalForm'
-import { NextStep } from './NextStep'
+import { LeaveDialog } from './LeaveDialog'
+import { NextStep, NoActions } from './NextStep'
 import { type PageId, usePage } from './pages'
 import { PastForecasts } from './PastForecasts'
 import { Rail } from './Rail'
@@ -36,6 +37,7 @@ export function DashboardPage({ client, onLeave }: Props) {
   /** Kosong selama target sudah lewat dan belum ada target baru. */
   const [data, setData] = useState<Dashboard | null>(null)
   const [isEditingGoal, setIsEditingGoal] = useState(false)
+  const [isLeaving, setIsLeaving] = useState(false)
   const [records, setRecords] = useState<Records | null>(null)
   const [projections, setProjections] = useState<Projections>({ withoutAction: null, withPlan: null })
   const [error, setError] = useState<string | null>(null)
@@ -162,6 +164,18 @@ export function DashboardPage({ client, onLeave }: Props) {
     titleRef.current?.focus()
   }
 
+  /** Formulirnya tepat di bawah judul, jadi fokus ke judul juga menggulir ke formulirnya. */
+  function editGoal() {
+    setIsEditingGoal(true)
+    openPage('ringkasan')
+    titleRef.current?.focus()
+  }
+
+  function cancelGoal() {
+    setIsEditingGoal(false)
+    titleRef.current?.focus()
+  }
+
   async function changeRecords() {
     // Kegagalan lama belum tentu berlaku untuk data yang baru.
     setFailure(null)
@@ -220,8 +234,9 @@ export function DashboardPage({ client, onLeave }: Props) {
   const rail = {
     unpaidInvoices: records.invoices.filter((r) => r.status === 'Open').length,
     unpaidOrders: records.purchaseOrders.filter((r) => r.status === 'Open').length,
-    onLeave: () => onLeave(null),
+    onLeave: () => setIsLeaving(true),
   }
+  const leaveDialog = isLeaving && <LeaveDialog isDemo={isDemo} onLeave={() => onLeave(null)} onClose={() => setIsLeaving(false)} />
   const failedLoad = error && (
     <p className="notice" role="alert">
       {error}
@@ -269,6 +284,7 @@ export function DashboardPage({ client, onLeave }: Props) {
           </div>
           {bookPage}
         </main>
+        {leaveDialog}
       </div>
     )
   }
@@ -307,6 +323,9 @@ export function DashboardPage({ client, onLeave }: Props) {
         </span>
         <span className={cashBefore >= goal.minimumCash ? 'amount' : 'amount is-short'}>{rupiah(cashBefore)}</span>
       </p>
+      {!isOutdated && plan.actions.some((a) => a.isOptional) && (
+        <p className="small optional-note">Opsional: target tetap tercapai tanpa aksi itu, selama aksi lain berjalan.</p>
+      )}
       <ul className="actions">{plan.actions.map(card)}</ul>
       {plan.cash && !isOutdated && (
         <p className="ledger-line ledger-total">
@@ -316,14 +335,14 @@ export function DashboardPage({ client, onLeave }: Props) {
           </span>
         </p>
       )}
-      {!isOutdated && plan.actions.some((a) => a.isOptional) && (
-        <p className="small">Opsional: target tetap tercapai tanpa aksi itu, selama aksi lain berjalan.</p>
-      )}
     </div>
   )
 
   const hasActions = plan !== undefined && plan.actions.length > 0
   const currentPlan = isOutdated ? undefined : plan
+  const isInfeasible = currentPlan?.status === 'Infeasible'
+  const isEnough = (currentPlan?.cash ?? data.withoutAction).status === 'Enough'
+  const isEmpty = records.invoices.length + records.purchaseOrders.length === 0 && !records.cashEntries.some((e) => e.isForecast)
   const waitingActions = currentPlan?.status === 'Proposed' ? currentPlan.actions.filter((a) => a.status === 'PENDING').length : 0
   const planned = currentPlan ? projections.withPlan : null
   const shown = planned ?? projections.withoutAction
@@ -387,7 +406,7 @@ export function DashboardPage({ client, onLeave }: Props) {
       <Rail page={page} hasGoal waiting={{ ringkasan: status.pastForecasts.length, rencana: waitingActions }} {...rail} />
 
       <main className="desk">
-        <header className="top">
+        <header className={page === 'ringkasan' ? 'top' : 'top is-compact'}>
           <div>
             <h1 tabIndex={-1} ref={titleRef}>
               {page === 'ringkasan' ? goal.description : titles[page]}
@@ -397,7 +416,7 @@ export function DashboardPage({ client, onLeave }: Props) {
                 Target {shortDate(goal.targetDate, true)}, batas minimum kas {rupiah(goal.minimumCash)}
               </p>
               {!isDemo && !isEditingGoal && page === 'ringkasan' && (
-                <button type="button" className="button button-plain" onClick={() => setIsEditingGoal(true)}>
+                <button type="button" className="button button-plain" onClick={editGoal}>
                   Ubah target
                 </button>
               )}
@@ -428,17 +447,20 @@ export function DashboardPage({ client, onLeave }: Props) {
 
         {/* Halaman yang tidak dipilih hanya disembunyikan, supaya isian form dan log agen tidak hilang saat pindah. */}
         <div className="page" hidden={page !== 'ringkasan'}>
-          {isEditingGoal && <GoalForm client={client} today={today} goal={goal} onSaved={saveGoal} onCancel={() => setIsEditingGoal(false)} />}
+          {isEditingGoal && <GoalForm client={client} today={today} goal={goal} onSaved={saveGoal} onCancel={cancelGoal} />}
           <ResultPanel data={data} plan={currentPlan} shown={shown} />
           {pastForecasts}
           <div className="summary">
             <NextStep
-              plan={currentPlan}
+              plan={hasActions || isInfeasible ? currentPlan : undefined}
               paidIds={paidIds}
               isRunning={isRunning}
               isOnTrack={isOnTrack}
+              isEmpty={isEmpty}
+              isEnough={isEnough}
               failure={failure}
               onStart={() => void start()}
+              onEditGoal={isDemo ? undefined : editGoal}
             />
             <PlanNotes plan={currentPlan} />
             <FlowPanel events={events} today={today} targetDate={goal.targetDate} version={planned ? plan?.version : undefined} />
@@ -461,8 +483,11 @@ export function DashboardPage({ client, onLeave }: Props) {
 
         <div className="page" hidden={page !== 'rencana'}>
           <PlanNotes plan={currentPlan} />
-          <div className={hasActions || earlierPlans.length > 0 ? 'work has-actions' : 'work'}>
+          <div className={hasActions || isInfeasible || (isEnough && !isEmpty) || earlierPlans.length > 0 ? 'work has-actions' : 'work'}>
             <div className="decisions">
+              {!hasActions && !isRunning && !failure && !isOutdated && (isInfeasible || (isEnough && !isEmpty)) && (
+                <NoActions isInfeasible={isInfeasible} onEditGoal={isDemo ? undefined : editGoal} />
+              )}
               {hasActions && (
                 <section className="panel" aria-labelledby="actions-title">
                   <h2 id="actions-title">Aksi di rencana versi {plan.version}</h2>
@@ -472,10 +497,17 @@ export function DashboardPage({ client, onLeave }: Props) {
                     </p>
                   )}
                   {plan.status === 'Rejected' && !isRunning && (
-                    <p className="notice" role="status">
-                      Ada aksi yang Anda tolak, jadi rencana ini tidak bisa dijalankan dan aksi lainnya tidak perlu disetujui. Agen bisa
-                      mencari jalan lain lewat "Susun rencana baru" di Langkah agen.
-                    </p>
+                    <div className="notice">
+                      <p role="status">
+                        Ada aksi yang Anda tolak, jadi rencana ini tidak bisa dijalankan dan aksi lainnya tidak perlu disetujui.
+                        {failure?.canRetry !== false && ' Agen bisa mencari jalan lain.'}
+                      </p>
+                      {failure?.canRetry !== false && (
+                        <button type="button" className="button" onClick={() => void start()}>
+                          Susun rencana baru
+                        </button>
+                      )}
+                    </div>
                   )}
                   {plan.status === 'Executed' ? [execution, ledger] : [ledger, execution]}
                 </section>
@@ -493,6 +525,7 @@ export function DashboardPage({ client, onLeave }: Props) {
 
         {bookPage}
       </main>
+      {leaveDialog}
     </div>
   )
 }
