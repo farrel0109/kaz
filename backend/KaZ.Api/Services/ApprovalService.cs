@@ -13,6 +13,7 @@ public class ApprovalService(ApprovalRepository repository, AgentRepository agen
 {
     private const string NotOpen = "Rencana ini sudah ditolak, diganti, atau dijalankan. Muat ulang halaman.";
     private const string NoContext = "Target rencana ini sudah tidak aktif.";
+    private const string BreaksRule = "Rencana ini melanggar aturan yang sudah Anda simpan, jadi tidak bisa disetujui lagi. Susun ulang rencana.";
     private const string NothingSent = "Tidak ada pesan yang dikirim.";
 
     /// <param name="contentHash">Hash isi yang dilihat pemilik, supaya isi lain tidak ikut disetujui.</param>
@@ -31,6 +32,9 @@ public class ApprovalService(ApprovalRepository repository, AgentRepository agen
             return ServiceResult<ApprovalResponse>.Conflict("Aksi ini sudah diputuskan.");
         if (await GetContextAsync(found.Plan, cancellationToken) is not { } context)
             return ServiceResult<ApprovalResponse>.Conflict(NoContext);
+        // Aturan bisa disimpan setelah rencana diajukan. Satu aksi yang melanggar membuat seluruh rencana tidak bisa dijalankan.
+        if ((await repository.GetActionsAsync(found.Plan.Id, cancellationToken)).Exists(a => PlanPolicy.BreaksRule(context, ActionContent.ToProposed(a))))
+            return ServiceResult<ApprovalResponse>.Conflict(BreaksRule);
         if (ActionContent.Of(context, ActionContent.ToProposed(action)) is not { } content)
             return ServiceResult<ApprovalResponse>.Conflict("Tagihan atau PO ini sudah dibayar. Susun ulang rencana.");
         if (content.Hash != contentHash)

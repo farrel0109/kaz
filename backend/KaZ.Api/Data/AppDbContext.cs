@@ -23,6 +23,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentBusine
     public DbSet<InboundMessage> InboundMessages => Set<InboundMessage>();
     public DbSet<AgentRun> AgentRuns => Set<AgentRun>();
     public DbSet<AgentStep> AgentSteps => Set<AgentStep>();
+    public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
     public DbSet<AgentUsage> AgentUsage => Set<AgentUsage>();
 
     // Tanpa token nilainya Guid.Empty, sehingga kueri mengembalikan nol baris, bukan semua data.
@@ -83,6 +84,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentBusine
                 "ck_plan_actions_agreed_date", "(agreed_date IS NOT NULL) = (supplier_answer IS NOT DISTINCT FROM 'Agreed')"));
         });
         modelBuilder.Entity<AgentUsage>().HasKey(u => u.Day);
+        modelBuilder.Entity<ChatMessage>().HasIndex(m => new { m.BusinessId, m.SentAt });
         // Satu target hanya boleh punya satu agen yang berjalan, supaya versi rencana tidak bertabrakan.
         modelBuilder.Entity<AgentRun>().HasIndex(r => r.GoalId).IsUnique().HasFilter("status = 'Running'");
         modelBuilder.Entity<AgentStep>(step =>

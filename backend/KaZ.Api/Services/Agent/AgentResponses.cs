@@ -43,6 +43,7 @@ public static class AgentResponses
             // Rencana yang sudah berjalan dihitung dari kabar terbaru, misalnya janji bayar yang mundur.
             : isExecuted ? PlanPolicy.Simulate(context, []).Projection
             : PlanPolicy.Simulate(context, kept).Projection;
+        var breaksRule = context is not null && plan.Status == PlanStatus.Proposed && kept.Exists(a => PlanPolicy.BreaksRule(context, a));
         var ownTargets = proposed.Select(a => a.TargetId).ToHashSet();
         var others = context?.Sent.Where(s => !ownTargets.Contains(s.TargetId)).ToList();
 
@@ -53,7 +54,7 @@ public static class AgentResponses
             rows.Select((r, i) =>
             {
                 var po = context?.Cash.PurchaseOrders.FirstOrDefault(p => p.Id == r.Action.TargetId);
-                var content = context is null || plan.Status != PlanStatus.Proposed ? null : ActionContent.Of(context, proposed[i]);
+                var content = context is null || plan.Status != PlanStatus.Proposed || breaksRule ? null : ActionContent.Of(context, proposed[i]);
                 var promised = isExecuted ? context?.Cash.Invoices.FirstOrDefault(i => i.Id == r.Action.TargetId)?.PromisedDate : null;
                 var isExpected = isExecuted && context?.SentIds.Contains(r.Action.Id) == true;
                 // Kabar terbaru menggantikan perkiraan lama: janji pelanggan, pembayaran sebagian, dan jawaban supplier.
@@ -67,7 +68,7 @@ public static class AgentResponses
                     !isExecuted && projection is { TargetMet: true } && kept.Contains(proposed[i]) && PlanPolicy.IsOptional(context!, kept, proposed[i]),
                     po?.StockDaysLeftOn(context!.Today), context is null ? null : ActionReasons.StockWarning(context, proposed[i] with { Date = date }),
                     messages.GetValueOrDefault(r.Action.Id) ?? content?.Body, content?.Hash, r.Action.SupplierAnswer, isExpected);
-            }).ToList());
+            }).ToList(), breaksRule);
     }
 
     private static string TargetName(PlanAction action, AgentContext? context)

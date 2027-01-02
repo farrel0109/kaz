@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using KaZ.Api.Contracts;
 using KaZ.Api.Models;
 using KaZ.Api.Repositories;
+using KaZ.Api.Services.Chat;
 using Microsoft.Extensions.Options;
 
 namespace KaZ.Api.Services.Agent;
@@ -30,6 +31,7 @@ public class AgentService(
     private const string NotNeeded = "Rencana baru tidak diperlukan.";
     private const string DailyLimit = "Batas pemakaian agen untuk hari ini sudah habis. Coba lagi besok.";
     private const string AlreadyExecuted = "Rencana untuk target ini sudah dijalankan.";
+    private const string ChatRuleReason = "Arahan pemilik lewat Tanya KaZ";
     private const string StillOnTrack = "Rencana sudah dijalankan dan targetnya masih tercapai, jadi tidak perlu rencana baru.";
 
     /// <summary>Mencatat run baru dan langsung kembali. Agennya dijalankan oleh AgentWorker.</summary>
@@ -273,6 +275,43 @@ public class AgentService(
             await repository.AddRuleAsync(rule, cancellationToken);
 
         return await StartAsync(AgentRunTrigger.ActionRejected, cancellationToken);
+    }
+
+    /// <summary>
+    /// Menyimpan aturan dari usulan Tanya KaZ. Agen hanya berjalan jika target yang tadinya tercapai menjadi tidak tercapai.
+    /// Rencana yang melanggar aturan ini tidak bisa disetujui lagi, karena ApprovalService dan PlanPolicy memeriksa aturan terbaru.
+    /// </summary>
+    public async Task<ServiceResult<SaveRuleResponse>> SaveRuleAsync(SaveRuleRequest request, CancellationToken cancellationToken)
+    {
+        if (await repository.GetContextAsync(cancellationToken) is not { } context) return ServiceResult<SaveRuleResponse>.Conflict(NoContext);
+        var customer = context.Customers.FirstOrDefault(c => c.Id == request.PartyId);
+        var supplier = context.Suppliers.FirstOrDefault(s => s.Id == request.PartyId);
+        if (customer is null && supplier is null) return ServiceResult<SaveRuleResponse>.NotFound("Pelanggan atau supplier tidak ditemukan.");
+        if (!Enum.IsDefined(request.RuleType) || request.RuleType == OwnerRuleType.NoCollect != customer is not null)
+            return ServiceResult<SaveRuleResponse>.Invalid("Jenis aturan tidak cocok dengan pelanggan atau supplier ini.");
+        if (request.ValidUntil < context.Today) return ServiceResult<SaveRuleResponse>.Invalid("Masa berlaku aturan sudah lewat.");
+        if (InputRules.Date(request.ValidUntil, context.Today, "Masa berlaku") is { } error) return ServiceResult<SaveRuleResponse>.Invalid(error);
+
+        // Aturan yang masuk di tengah jalan membuat hasil agen yang sedang bekerja terbuang.
+        if (await repository.IsRunningAsync(cancellationToken)) return ServiceResult<SaveRuleResponse>.Conflict(Busy);
+
+        var before = await ProjectAsync(context, cancellationToken);
+        if (!context.Rules.Any(r => r.RuleType == request.RuleType && (r.CustomerId ?? r.SupplierId) == request.PartyId && r.ValidUntil >= request.ValidUntil))
+            await repository.AddRuleAsync(new OwnerRule
+            {
+                Id = Guid.NewGuid(), BusinessId = context.Cash.Goal.BusinessId, CustomerId = customer?.Id, SupplierId = supplier?.Id,
+                RuleType = request.RuleType, Reason = ChatRuleReason, ValidUntil = request.ValidUntil
+            }, cancellationToken);
+
+        var saved = $"Aturan tersimpan: {ChatTools.RuleText(request.RuleType, customer?.Name ?? supplier!.Name, request.ValidUntil)}.";
+        var after = await repository.GetContextAsync(cancellationToken) is { } current ? await ProjectAsync(current, cancellationToken) : null;
+        if (after is { TargetMet: true }) return new(new SaveRuleResponse($"{saved} Target tetap tercapai, jadi agen tidak perlu berjalan.", null));
+        if (before is not { TargetMet: true }) return new(new SaveRuleResponse($"{saved} Agen akan mematuhinya saat menyusun rencana berikutnya.", null));
+
+        var started = await StartAsync(AgentRunTrigger.RuleSaved, cancellationToken);
+        return new(new SaveRuleResponse(started.Value is null
+            ? $"{saved} Target jadi tidak tercapai, tetapi rencana baru belum disusun. {started.Error}"
+            : $"{saved} Target jadi tidak tercapai, jadi agen menyusun rencana baru.", started.Value?.RunId));
     }
 
     public async Task<List<PlanResponse>> GetPlansAsync(CancellationToken cancellationToken)

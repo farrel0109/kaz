@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ActionCard } from './ActionCard'
 import { type AgentRun, type BusinessStatus, type Client, type Dashboard, messageOf, type Plan, type PlanAction, type Projection, type Records } from './api'
+import { AskBox } from './AskBox'
 import { cashEvents, countedActions, realCash } from './cashDays'
 import { CashPanel } from './CashPanel'
 import { DeleteBusiness } from './DeleteBusiness'
@@ -270,8 +271,9 @@ export function DashboardPage({ client, onLeave }: Props) {
 
   const { goal } = data
   const plan = data.plans.at(0)
+  // Aturan baru dari Tanya KaZ bisa melarang aksi di rencana yang sedang diajukan.
   // Data yang ditambah atau dibayar pemilik bisa membuat rencana lama tidak bisa dihitung lagi, atau target mustahil menjadi mungkin.
-  const isOutdated = plan !== undefined && (plan.cash === null || (plan.status === 'Infeasible' && plan.cash.status === 'Enough'))
+  const isOutdated = plan !== undefined && (plan.breaksRule || plan.cash === null || (plan.status === 'Infeasible' && plan.cash.status === 'Enough'))
   const paidIds = new Set([...records.invoices, ...records.purchaseOrders].filter((r) => r.status === 'Paid').map((r) => r.id))
   const isOnTrack = plan?.status === 'Executed' && plan.cash?.status === 'Enough'
   const cashBefore = plan?.cashBefore ?? data.withoutAction.atTarget
@@ -409,7 +411,9 @@ export function DashboardPage({ client, onLeave }: Props) {
         )}
         {isOutdated && !isRunning && (
           <p className="notice" role="status">
-            Data berubah sejak rencana versi {plan.version} dibuat, jadi rencana itu tidak berlaku lagi.{' '}
+            {plan.breaksRule
+              ? `Rencana versi ${plan.version} melanggar aturan yang Anda simpan, jadi tidak bisa disetujui lagi.`
+              : `Data berubah sejak rencana versi ${plan.version} dibuat, jadi rencana itu tidak berlaku lagi.`}{' '}
             {data.withoutAction.status === 'Enough'
               ? 'Target tercapai tanpa rencana itu.'
               : !data.isRecheckPending && !data.limitWarning && 'Susun ulang rencana.'}
@@ -433,6 +437,16 @@ export function DashboardPage({ client, onLeave }: Props) {
             />
             <FlowPanel events={events} today={today} targetDate={goal.targetDate} version={planned ? plan?.version : undefined} />
           </div>
+          <AskBox
+            client={client}
+            records={records}
+            today={today}
+            isDemo={isDemo}
+            isRunning={isRunning}
+            onChanged={changeRecords}
+            onRunStarted={follow}
+            onOpenPage={openPage}
+          />
         </div>
 
         <div className="page" hidden={page !== 'kas'}>

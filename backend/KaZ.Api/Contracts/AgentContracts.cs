@@ -26,10 +26,11 @@ public record CashSummaryResponse(
     IReadOnlyList<string> Warnings);
 
 /// <param name="Cash">Untuk rencana Infeasible, isinya kas terbaik yang mungkin.</param>
+/// <param name="BreaksRule">Rencana yang sedang diajukan melanggar aturan yang disimpan sesudahnya, jadi tidak bisa disetujui lagi.</param>
 /// <param name="CashBefore">Kas target dari pesan rencana sebelumnya yang sudah dikirim. Null jika belum ada.</param>
 public record PlanResponse(
     Guid Id, int Version, PlanStatus Status, decimal ProjectedCash, string Explanation, CashSummaryResponse? Cash,
-    decimal? CashBefore, IReadOnlyList<PlanActionResponse> Actions);
+    decimal? CashBefore, IReadOnlyList<PlanActionResponse> Actions, bool BreaksRule);
 
 public record AgentRunStartedResponse(Guid RunId);
 

@@ -74,6 +74,7 @@ public class BusinessRepository(AppDbContext db)
     private async Task<int> DeleteAsync(List<Guid> ids, CancellationToken cancellationToken)
     {
         // Anak lebih dulu, karena semua foreign key memakai Restrict.
+        await DeleteRowsAsync<ChatMessage>();
         await DeleteRowsAsync<OutboundMessage>();
         await DeleteRowsAsync<Approval>();
         await DeleteRowsAsync<PlanAction>();

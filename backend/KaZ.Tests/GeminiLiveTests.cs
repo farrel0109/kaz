@@ -46,7 +46,7 @@ internal static class DemoFacts
 }
 
 /// <summary>Tiga kasus demo, masing-masing tiga kali. Rangkuman hasilnya disimpan di docs/uji-agen.md.</summary>
-public class GeminiLiveTests(ITestOutputHelper output)
+public partial class GeminiLiveTests(ITestOutputHelper output)
 {
     private static readonly ConcurrentQueue<DateTime> Requests = new();
     private static bool _isDailyQuotaUsedUp;
@@ -115,10 +115,10 @@ public class GeminiLiveTests(ITestOutputHelper output)
     }
 
     /// <summary>Paket gratis hanya 15 permintaan per menit, dan satu kasus memakai paling banyak 11.</summary>
-    private static async Task WaitForRateLimitAsync()
+    private static async Task WaitForRateLimitAsync(int nextRequests = 11)
     {
         Assert.False(_isDailyQuotaUsedUp, "Tidak dijalankan karena kuota harian sudah habis.");
-        while (Requests.Count(time => time > DateTime.UtcNow.AddSeconds(-62)) > 3) await Task.Delay(1000);
+        while (Requests.Count(time => time > DateTime.UtcNow.AddSeconds(-62)) > 14 - nextRequests) await Task.Delay(1000);
     }
 
     private static GeminiClient CreateGemini() => new(

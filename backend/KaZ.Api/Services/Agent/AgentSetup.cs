@@ -1,5 +1,6 @@
 using KaZ.Api.Data;
 using KaZ.Api.Repositories;
+using KaZ.Api.Services.Chat;
 
 namespace KaZ.Api.Services.Agent;
 
@@ -23,6 +24,9 @@ public static class AgentSetup
         services.AddScoped<PromiseProposer>();
         services.AddScoped<ReplyRepository>();
         services.AddScoped<ReplyService>();
+        services.AddScoped<ChatRepository>();
+        services.AddScoped<ChatService>();
+        services.AddSingleton<ChatGate>();
         services.AddSingleton<AgentJobQueue>();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<RecheckQueue>();

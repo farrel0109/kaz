@@ -1095,6 +1095,56 @@ a.button {
   margin-top: 1rem;
 }
 
+/* Tanya KaZ */
+.ask {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 1rem;
+}
+
+.ask > :is(.slip, .notice, .answer) {
+  justify-self: stretch;
+}
+
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.examples .button {
+  font-weight: 400;
+  text-align: left;
+}
+
+.ask-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.ask .ask-line input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  max-width: none;
+}
+
+.answer {
+  display: grid;
+  gap: 0.35rem;
+  overflow-wrap: anywhere;
+}
+
+.answer:empty {
+  display: none;
+}
+
+.asked {
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--edge);
+}
+
 /* Langkah agen */
 .agent {
   display: grid;

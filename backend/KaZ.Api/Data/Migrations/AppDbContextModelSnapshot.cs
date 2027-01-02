@@ -143,6 +143,10 @@ namespace KaZ.Api.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("business_run_count");
 
+                    b.Property<int>("ChatCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("chat_count");
+
                     b.Property<int>("RunCount")
                         .HasColumnType("integer")
                         .HasColumnName("run_count");
@@ -350,6 +354,30 @@ namespace KaZ.Api.Data.Migrations
                         {
                             t.HasCheckConstraint("ck_cash_goals_minimum_cash", "minimum_cash >= 0");
                         });
+                });
+
+            modelBuilder.Entity("KaZ.Api.Models.ChatMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("business_id");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_chat_messages");
+
+                    b.HasIndex("BusinessId", "SentAt")
+                        .HasDatabaseName("ix_chat_messages_business_id_sent_at");
+
+                    b.ToTable("chat_messages", (string)null);
                 });
 
             modelBuilder.Entity("KaZ.Api.Models.Customer", b =>
@@ -880,6 +908,16 @@ namespace KaZ.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_cash_goals_businesses_business_id");
+                });
+
+            modelBuilder.Entity("KaZ.Api.Models.ChatMessage", b =>
+                {
+                    b.HasOne("KaZ.Api.Models.Business", null)
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_chat_messages_businesses_business_id");
                 });
 
             modelBuilder.Entity("KaZ.Api.Models.Customer", b =>

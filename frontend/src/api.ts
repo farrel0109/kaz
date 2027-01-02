@@ -1,3 +1,5 @@
+import type { PageId } from './pages'
+
 export type ActionType = 'COLLECT_INVOICE' | 'POSTPONE_PO' | 'PARTIAL_PAY_PO'
 export type RuleType = 'NO_COLLECT' | 'NO_POSTPONE' | 'NO_PARTIAL_PAY'
 export type RunStatus = 'Running' | 'Completed' | 'Infeasible' | 'LimitReached' | 'Failed'
@@ -48,6 +50,8 @@ export interface Plan {
   /** Kas target dari aksi rencana sebelumnya. Null jika belum ada yang dijalankan. */
   cashBefore: number | null
   actions: PlanAction[]
+  /** Melanggar aturan yang disimpan sesudahnya, jadi tidak bisa disetujui lagi. */
+  breaksRule: boolean
 }
 
 export interface Dashboard {
@@ -203,6 +207,19 @@ export interface ReplyProposal {
   fromLlm: boolean
 }
 
+export interface ChatAnswer {
+  kind: 'Answer' | 'Summary' | 'OffTopic' | 'Introduction' | 'Direction' | 'RuleProposal'
+  text: string
+  /** Data yang dibaca untuk jawaban ini. */
+  sources: string[]
+  /** Usulan yang belum tersimpan. */
+  rule: { partyId: string; partyName: string; ruleType: RuleType; validUntil: string } | null
+  /** Halaman tempat tombol yang dimaksud berada. */
+  page: PageId | null
+  isSimulation: boolean
+  remaining: number
+}
+
 export class ApiError extends Error {
   readonly status: number
 
@@ -305,6 +322,10 @@ export function createClient(token: string, onExpired: () => void) {
       guard(post<{ runId: string | null; message: string | null }>(`inbound-messages/${messageId}/confirm`, token, { promisedDate })),
     confirmRule: (actionId: string, rule: Omit<RuleProposal, 'fromLlm'>) =>
       guard(post<{ runId: string }>(`plan-actions/${actionId}/confirm-rule`, token, rule)),
+    getChatLimits: (signal?: AbortSignal) => guard(request<{ maxLength: number; remaining: number }>('chat', token, { signal })),
+    ask: (text: string) => guard(post<ChatAnswer>('chat', token, { text })),
+    saveRule: (rule: { partyId: string; ruleType: RuleType; validUntil: string }) =>
+      guard(post<{ message: string; runId: string | null }>('owner-rules', token, rule)),
   }
 }
 

@@ -37,7 +37,7 @@ public static class PlanPolicy
     {
         if (actions.Any(a => a is not null && context.Rejected.Contains(new RejectedAction(a.Type, a.TargetId))))
             return new CashResult(null, "Aksi sudah ditolak pemilik atau supplier untuk target ini.");
-        if (actions.Any(a => a is not null && ViolatesRule(context, a)))
+        if (actions.Any(a => a is not null && BreaksRule(context, a)))
             return new CashResult(null, "Aksi melanggar aturan pemilik yang masih berlaku.");
         if (actions.Any(a => a is not null && context.Sent.Any(s => s.TargetId == a.TargetId)))
             return new CashResult(null, "Pesan untuk invoice atau PO ini sudah dikirim dan sudah dihitung di kas.");
@@ -184,7 +184,8 @@ public static class PlanPolicy
     private static ProposedAction Action(PlanActionType type, Guid targetId, DateOnly date) =>
         new() { Type = type, TargetId = targetId, Date = date };
 
-    private static bool ViolatesRule(AgentContext context, ProposedAction action)
+    /// <summary>True jika aksi melanggar aturan pemilik yang masih berlaku.</summary>
+    public static bool BreaksRule(AgentContext context, ProposedAction action)
     {
         if (action.Type == PlanActionType.CollectInvoice)
         {

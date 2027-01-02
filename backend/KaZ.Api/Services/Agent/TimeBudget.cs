@@ -8,13 +8,16 @@ public sealed class TimeBudget : IDisposable
 {
     private static readonly TimeSpan MaxWaiting = TimeSpan.FromMinutes(5);
     private readonly TimeSpan _limit;
+    private readonly TimeSpan _maxWaiting;
     private readonly CancellationToken _requestToken;
     private readonly CancellationTokenSource _source;
     private readonly Stopwatch _active = Stopwatch.StartNew();
     private TimeSpan _waited;
 
-    public TimeBudget(TimeSpan limit, CancellationToken requestToken)
+    /// <param name="maxWaiting">Total waktu menunggu 429 yang diizinkan. Nol berarti langsung gagal.</param>
+    public TimeBudget(TimeSpan limit, CancellationToken requestToken, TimeSpan? maxWaiting = null)
     {
+        _maxWaiting = maxWaiting ?? MaxWaiting;
         _limit = limit;
         _requestToken = requestToken;
         _source = CancellationTokenSource.CreateLinkedTokenSource(requestToken);
@@ -29,7 +32,7 @@ public sealed class TimeBudget : IDisposable
     /// <summary>Menunggu tanpa mengurangi jatah waktu. False jika total waktu tunggu akan melewati batas.</summary>
     public async Task<bool> TryWaitAsync(TimeSpan delay)
     {
-        if (_waited + delay > MaxWaiting) return false;
+        if (_waited + delay > _maxWaiting) return false;
 
         _active.Stop();
         _source.CancelAfter(Timeout.InfiniteTimeSpan);

@@ -72,7 +72,7 @@ public class AppDbContextTests
             .Where(e => typeof(IBusinessOwned).IsAssignableFrom(e.ClrType)).ToList();
 
         Assert.Equal(
-            ["agent_runs", "agent_steps", "approvals", "cash_entries", "cash_goals", "customers", "inbound_messages", "invoices",
+            ["agent_runs", "agent_steps", "approvals", "cash_entries", "cash_goals", "chat_messages", "customers", "inbound_messages", "invoices",
              "outbound_messages", "owner_rules", "plan_actions", "plans", "purchase_orders", "suppliers"],
             owned.Select(e => e.GetTableName()!).Order(StringComparer.Ordinal));
         Assert.All(owned, e =>
@@ -135,7 +135,7 @@ public class AppDbContextTests
         using var db = CreateContext(Guid.NewGuid());
         var foreignKeys = db.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()).ToList();
 
-        Assert.Equal(25, foreignKeys.Count);
+        Assert.Equal(26, foreignKeys.Count);
         Assert.All(foreignKeys, fk => Assert.Equal(DeleteBehavior.Restrict, fk.DeleteBehavior));
     }
 

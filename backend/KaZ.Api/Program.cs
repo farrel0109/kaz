@@ -3,6 +3,7 @@ using KaZ.Api.Data;
 using KaZ.Api.Repositories;
 using KaZ.Api.Services;
 using KaZ.Api.Services.Agent;
+using KaZ.Api.Services.Chat;
 using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
@@ -42,6 +43,8 @@ builder.Services.AddScoped<GoalService>();
 builder.Services.AddSingleton<FailedLoginLimit>();
 builder.Services.AddOptions<BusinessOptions>().BindConfiguration("Business")
     .Validate(o => o.IsValid(), "Semua nilai di bagian Business wajib diisi. Hanya SharedRunsPerDay yang boleh 0.").ValidateOnStart();
+builder.Services.AddOptions<ChatOptions>().BindConfiguration("Chat")
+    .Validate(o => o.IsValid(), "Semua nilai di bagian Chat wajib diisi. Hanya MessagesPerDay yang boleh 0.").ValidateOnStart();
 builder.Services.AddSessionRateLimit();
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 builder.Services.Configure<GeminiOptions>(builder.Configuration.GetSection("Gemini"));

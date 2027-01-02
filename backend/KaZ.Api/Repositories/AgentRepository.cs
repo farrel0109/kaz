@@ -92,6 +92,13 @@ public class AgentRepository(AppDbContext db, CashDataRepository cashData)
         }
     }
 
+    /// <summary>True selama ada agen yang berjalan di usaha ini, termasuk yang membaca alasan penolakan atau balasan pelanggan.</summary>
+    public Task<bool> IsRunningAsync(CancellationToken cancellationToken)
+    {
+        var staleBefore = DateTimeOffset.UtcNow - StaleAfter;
+        return db.AgentRuns.AnyAsync(r => r.Status == AgentRunStatus.Running && r.StartedAt >= staleBefore, cancellationToken);
+    }
+
     public Task<IDbContextTransaction> BeginAsync(CancellationToken cancellationToken) =>
         db.Database.BeginTransactionAsync(cancellationToken);
 

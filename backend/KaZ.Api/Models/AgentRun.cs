@@ -9,7 +9,10 @@ public enum AgentRunTrigger
     CustomerReplied,
 
     /// <summary>Dimulai sendiri setelah pemilik mengubah data dan kode menghitung bahwa rencana baru diperlukan.</summary>
-    DataChanged
+    DataChanged,
+
+    /// <summary>Pemilik menyimpan aturan dari Tanya KaZ dan targetnya jadi tidak tercapai.</summary>
+    RuleSaved
 }
 
 public enum AgentRunStatus
