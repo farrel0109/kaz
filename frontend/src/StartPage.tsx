@@ -31,6 +31,20 @@ export function StartPage({ isOpening, notice, onOpenDemo, onCreated, onLoggedIn
     return () => abort.abort()
   }, [])
 
+  // Muat ulang selalu mulai dari atas: posisi lama tidak dikembalikan, dan #cara-kerja dari menu tidak tertinggal di alamat.
+  useEffect(() => {
+    const clearHash = () => {
+      if (window.location.hash) window.history.replaceState(null, '', window.location.pathname)
+    }
+    clearHash()
+    window.history.scrollRestoration = 'manual'
+    window.addEventListener('hashchange', clearHash)
+    return () => {
+      window.history.scrollRestoration = 'auto'
+      window.removeEventListener('hashchange', clearHash)
+    }
+  }, [])
+
   // Formulirnya ada di bawah judul, jadi halaman digulir supaya semua isiannya terlihat.
   useEffect(() => {
     if (form) pageRef.current?.querySelector('.hero > .slip')?.scrollIntoView()
