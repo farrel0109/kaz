@@ -33,6 +33,12 @@ Dua garis bawah (`__`) memisahkan bagian konfigurasi. Nilai bawaan ada di `backe
 | `Business__MorningCheckInterval` | Tidak | `00:01:00` | Jarak antar pencarian usaha yang belum diperiksa hari ini |
 | `Business__MorningCheckOpenedWithin` | Tidak | `7.00:00:00` | Usaha yang halamannya tidak dibuka selama ini tidak diperiksa |
 | `Business__SharedRunsPerDay` | Tidak | `40` | Jalan agen untuk semua usaha nyata bersama-sama per hari UTC. Sisa `Demo__RunsPerDay` selalu tersedia untuk demo |
+| `Chat__MaxLength` | Tidak | `300` | Karakter per pertanyaan di Tanya KaZ |
+| `Chat__MaxToolCalls` | Tidak | `4` | Pemanggilan tool per pertanyaan |
+| `Chat__MessagesPerBusiness` | Tidak | `15` | Pertanyaan per sesi demo, atau per hari untuk satu usaha nyata |
+| `Chat__MessagesPerDay` | Tidak | `60` | Pertanyaan per hari UTC untuk seluruh aplikasi, selama memakai paket gratis Gemini. `0` mematikan Tanya KaZ |
+| `Chat__MinInterval` | Tidak | `00:00:03` | Jeda antar pertanyaan di satu usaha |
+| `Chat__MaxDuration` | Tidak | `00:00:45` | Batas waktu satu jawaban |
 | `Gemini__Models__0__Name` | Tidak | `gemini-3.5-flash-lite` | Model utama. Cadangannya `Gemini__Models__1__Name`, bawaannya `gemini-3.1-flash-lite` |
 | `Gemini__Models__0__ThinkingLevel` | Tidak | `minimal` | Tingkat berpikir model utama. Untuk cadangan, `Gemini__Models__1__ThinkingLevel` |
 | `Gemini__Timeout` | Tidak | `00:00:30` | Batas waktu satu panggilan ke Gemini |
@@ -59,6 +65,7 @@ docker run -p 8080:8080 -v kaz-keys:/keys --env-file .env kaz
 - Jalankan **satu** container saja. Antrean agen, antrean pemeriksaan ulang, dan hitungan sesi per IP ada di memori.
 - Saat aplikasi mulai, run yang terputus ditandai gagal dan bisa dicoba lagi dari halaman.
 - Hitungan sesi per IP kembali ke nol saat aplikasi dimulai ulang. Hitungan jalan agen tersimpan di database.
+- Jatah Tanya KaZ terpisah dari jalan agen, tetapi batas 15 permintaan per menit dari paket gratis Gemini dipakai bersama.
 - Pengunjung di satu jaringan kampus atau kantor bisa terlihat sebagai satu IP. Naikkan `Demo__SessionsPerIp` dan `Business__FailedLoginsPerIp` jika diperlukan.
 - Hitungan kode salah ada di memori, jadi mulai dari nol setelah aplikasi hidup lagi. Kode aksesnya 100 bit, jadi tetap tidak bisa ditebak.
 - Pemeriksaan pagi hanya berjalan selama aplikasi hidup. Di layanan yang mematikan aplikasi saat sepi, pemeriksaannya dilakukan setelah aplikasi hidup lagi pada hari itu.

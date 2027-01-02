@@ -204,6 +204,44 @@ Batasnya: hanya nama yang ada di database yang dikenali. Singkatan, salah ketik,
 - Agen tidak punya tool untuk menambah data atau mencatat pembayaran, tetapi perubahan data bisa memulai [pemeriksaan ulang otomatis](#pemeriksaan-ulang-otomatis). Jika rencana lama tidak bisa dihitung lagi dan agen tidak berjalan, halaman meminta pemilik menyusun ulang.
 - **Belum tersedia:** pembatalan pembayaran.
 
+## Tanya KaZ
+
+**Prototipe dari branch `ai/chat`, belum ditinjau tim.** Kotak tanya kecil di halaman Ringkasan. Alur rencana dan persetujuan tidak berubah. Setiap pertanyaan berdiri sendiri, karena riwayat dan isinya tidak disimpan.
+
+| Tool | Fungsi | Akses |
+| --- | --- | --- |
+| `lihat_kas`, `lihat_tagihan`, `lihat_po`, `lihat_rencana` | Membaca data, balasan pelanggan, alasan aksi, dan aturan | Baca saja |
+| `simulasi` | Menghitung "bagaimana kalau" di memori dengan mesin kas | Tidak menyimpan |
+| `usulkan_aturan` | Menyiapkan usulan aturan dari arahan pemilik | Baru tersimpan setelah pemilik menekan "Simpan aturan" |
+| `arahkan_ke_tombol` | Menunjukkan tombol untuk permintaan yang mengubah data | Kalimat dari kode |
+| `perkenalan` | Menjawab sapaan dan "kamu bisa apa?" | Kalimat dari kode |
+
+Batas di kode:
+
+- `ChatTools` hanya menerima data yang sudah dibaca, jadi tidak punya jalan ke database atau ke layanan yang menulis. Usaha selalu diambil dari token.
+- Paling banyak 300 karakter per pesan, 4 tool per pesan, jeda 3 detik, dan satu pertanyaan dalam satu waktu. Jatahnya 15 per sesi demo atau per hari untuk usaha nyata, dan 60 per hari untuk seluruh aplikasi, terpisah dari jalan agen. Semua angka ada di bagian `Chat` di konfigurasi.
+- Pertanyaan yang gagal dijawab Gemini tetap memakai jatah. Pesan yang ditolak dan sapaan yang dikenali kode tidak.
+- Selama agen berjalan di usaha itu, chat ditutup. Jika agen mulai di tengah jawaban, chat berhenti. Chat juga tidak menunggu saat Gemini menjawab 429.
+
+Perlindungan dari prompt injection:
+
+- Pesan kosong, terlalu panjang, atau berisi karakter kontrol ditolak sebelum sampai ke Gemini. Tidak ada daftar kata terlarang.
+- Pertanyaan dikirim sebagai `pertanyaan_pemilik`, dan kategori kas, tujuan, alasan aturan, serta balasan pelanggan sebagai `teks_data`. Nama diganti kode.
+- Jawaban tanpa tool selalu diganti kalimat di luar topik dari kode.
+- Jawaban berisi HTML, tautan, kode internal, kutipan instruksi sistem, atau pengakuan telah mengubah data tidak ditampilkan. Gantinya ringkasan dari kode.
+- Setiap nominal dan tanggal dicocokkan dengan hasil tool pertanyaan itu, dengan angka atau kata. Nominal juga harus cocok dengan tanggal, pihak, dan "dengan rencana" atau "tanpa rencana" yang disebut bersamanya. Persentase dan hitungan LLM sendiri ditolak.
+
+Setelah aturan dari chat disimpan (`POST /api/owner-rules`):
+
+- Rencana yang diajukan dan melanggar aturan itu tidak bisa disetujui atau dijalankan lagi, termasuk aksi lain di dalamnya.
+- Agen hanya berjalan jika target yang tadinya tercapai menjadi tidak tercapai. Selain itu, pemilik hanya diberi tahu bahwa aturannya tersimpan.
+
+Batas yang masih ada:
+
+- Kode tidak bisa menilai kebenaran kalimat tanpa angka, misalnya alasan yang kurang lengkap atau pengeluaran yang tidak disebut.
+- Instruksi sistem yang ditulis ulang dengan kata lain tidak selalu dikenali. Instruksi itu tidak berisi rahasia.
+- Beberapa sesi demo dari satu orang bisa menghabiskan jatah 60 pertanyaan per hari.
+
 ## Usaha nyata
 
 **Prototipe dari branch `ai/usaha-nyata`, belum ditinjau tim.** Pemilik grosir bisa memakai KaZ untuk usahanya sendiri. Mode demo tidak berubah.
@@ -224,7 +262,7 @@ Batasnya: hanya nama yang ada di database yang dikenali. Singkatan, salah ketik,
 
 ## Skema database
 
-Ada 16 tabel: 15 dari rancangan awal, ditambah `agent_usage` untuk batas harian. Tabel `users` dari rancangan awal tidak dibuat, karena demo tidak memakai login dan usaha nyata memakai kode akses. Semua tabel data usaha memiliki `business_id`, walaupun tidak ditulis di bawah.
+Ada 17 tabel: 15 dari rancangan awal, ditambah `agent_usage` untuk batas harian dan `chat_messages` untuk jatah Tanya KaZ. Tabel `users` dari rancangan awal tidak dibuat, karena demo tidak memakai login dan usaha nyata memakai kode akses. Semua tabel data usaha memiliki `business_id`, walaupun tidak ditulis di bawah.
 
 | Tabel | Kolom |
 | --- | --- |
@@ -243,7 +281,8 @@ Ada 16 tabel: 15 dari rancangan awal, ditambah `agent_usage` untuk batas harian.
 | `inbound_messages` | id, invoice_id, body, proposed_date, confirmed_at |
 | `agent_runs` | id, goal_id, trigger, status, started_at, finished_at |
 | `agent_steps` | id, run_id, step_no, tool_name, input, output, duration_ms, token_count, model |
-| `agent_usage` | day, run_count, business_run_count. Tidak punya `business_id`, karena berlaku untuk seluruh aplikasi |
+| `chat_messages` | id, sent_at. Isi pertanyaan dan jawabannya tidak disimpan |
+| `agent_usage` | day, run_count, business_run_count, chat_count. Tidak punya `business_id`, karena berlaku untuk seluruh aplikasi |
 
 - Jenis aksi: `COLLECT_INVOICE`, `POSTPONE_PO`, `PARTIAL_PAY_PO`.
 - Status aksi: `PENDING`, `APPROVED`, `REJECTED`, `EXECUTED`, `FAILED`. `FAILED` belum dipakai, karena aksi yang tidak lolos pemeriksaan tidak dijalankan.
@@ -265,6 +304,7 @@ Ada 16 tabel: 15 dari rancangan awal, ditambah `agent_usage` untuk batas harian.
 - Pemeriksaan pagi untuk usaha nyata
 - Tombol "Buka di WhatsApp" tanpa nomor
 - Log agen
+- Tanya KaZ (prototipe, lihat [Tanya KaZ](#tanya-kaz))
 - Tombol reset
 
 **Ditunda:**

@@ -39,6 +39,7 @@ Setiap bantuan AI dicatat di sini. Kolom peninjau diisi oleh anggota tim yang me
 | 1 Januari 2027 | Claude | Menulis prototipe di branch `ai/kualitas`: pemeriksaan kas setelah target, bayar separuh lebih dulu untuk PO barang terlaris, dan pemasukan 1 Februari di data demo. Merapikan kode tanpa mengubah perilaku (`AgentResponses`, `ResultController`, hapus sisa templat), menulis README, dan mencocokkan dokumen dengan kode. Jumlah test menjadi 369, ditambah 2 test Gemini asli yang dilewati. Menjalankan skenario demo 10 kali dengan Gemini asli (9 selesai, 1 gagal) di docs/uji-agen.md. **Mengubah logika inti**, jadi tidak boleh masuk `main` sebelum ada izin panitia atau ditulis tim | |
 | 1 Januari 2027 | Claude | Memperbaiki petunjuk tool agen di branch `ai/kualitas` setelah satu skenario demo gagal: menyebut aksi yang masih bisa dipakai, melengkapi saran kode dengan kode alasan, dan mengingatkan rencana yang sudah lolos di dua langkah terakhir. Prompt dan aturan rencana tidak diubah. Jumlah test menjadi 373, ditambah 2 test Gemini asli yang dilewati. Menjalankan skenario demo 10 kali lagi dengan Gemini asli (10 selesai) di docs/uji-agen.md. Bagian dari prototipe logika inti | |
 | 2 Januari 2027 | Claude | Merancang tampilan baru di Figma, lalu menerapkannya di branch `ai/desain-cahaya` mengikuti gaya https://cosmoq.framer.website/ pilihan tim: dashboard, grafik garis, ringkasan uang masuk dan keluar, halaman awal baru, animasi tanpa paket tambahan, serta perbaikan tata letak dan alur persetujuan. Warnanya memakai palet pilihan tim, dan menu landing page memakai efek kaca. Dashboard dipecah menjadi empat halaman: Ringkasan, Kas harian, Rencana, dan Catatan. Hanya `frontend` yang berubah. Lint, build, dan 373 test backend lolos. Alur setuju sampai menjalankan rencana diperiksa di browser dengan jawaban agen tiruan, tanpa Gemini. Test frontend belum ada |  |
+| 2 Januari 2027 | Claude | Menulis prototipe Tanya KaZ di branch `ai/chat`: tool baca dan simulasi, usulan aturan, batas pemakaian, perlindungan prompt injection, pemeriksa angka dan tanggal, kotak chat di halaman Ringkasan, dan penutupan rencana yang melanggar aturan baru. Termasuk satu migration, test dengan LLM palsu yang menuruti penyerang, serta uji Gemini asli (12 serangan dan 6 pertanyaan, 2 percobaan, ditambah skenario demo lama) di docs/uji-agen.md. Jumlah test menjadi 524, ditambah 4 test Gemini asli yang dilewati. **Mengubah logika inti** |  |
 
 ## File yang ditulis Claude
 
@@ -113,6 +114,19 @@ File ini menentukan perilaku agen, hitungan uang, dan kendali manusia. Tinjau ba
 | `Services/Agent/PlanPolicy.cs` | `FindFix`: kapan rencana yang sudah mencapai target tetap harus diperbaiki, dan perbaikannya |
 | `Services/Agent/AgentTools.cs` | Penolakan di `ajukan_rencana`, serta saran yang sama di `simulasi_rencana` |
 | `Services/Agent/AgentResponses.cs` (baru) | Penyusunan jawaban API, dipindahkan dari `AgentService.cs` tanpa mengubah perilaku |
+
+**Prototipe di branch `ai/chat`.** Logika inti yang ditulis atau diubah Claude untuk Tanya KaZ:
+
+| File di `backend/KaZ.Api` | Isi |
+| --- | --- |
+| `Services/Chat/ChatService.cs` (baru) | Urutan pemeriksaan, instruksi untuk LLM, putaran tool, dan pengganti jawaban |
+| `Services/Chat/ChatTools.cs` (baru) | Delapan tool tanpa jalan menulis data |
+| `Services/Chat/AnswerGuard.cs` (baru) | Penahan HTML, tautan, kode internal, kutipan instruksi, dan pengakuan palsu |
+| `Services/Chat/AnswerFacts.cs` dan `Mentions.cs` (baru) | Pencocokan nominal dan tanggal dengan hasil tool |
+| `Services/Chat/ChatInput.cs`, `ChatGate.cs`, `ChatOptions.cs` (baru) | Pemeriksaan pesan, satu pertanyaan dalam satu waktu, dan angka batas |
+| `Repositories/ChatRepository.cs` (baru) | Jatah per usaha dan per hari |
+| `Services/Agent/AgentService.cs` | `SaveRuleAsync`: menyimpan aturan dan memutuskan apakah agen berjalan |
+| `Services/ApprovalService.cs` | Menolak persetujuan jika rencana melanggar aturan baru |
 
 ### Pendukung
 
