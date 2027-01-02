@@ -42,6 +42,7 @@ Setiap bantuan AI dicatat di sini. Kolom peninjau diisi oleh anggota tim yang me
 | 2 Januari 2027 | Claude | Menulis prototipe Tanya KaZ di branch `ai/chat`: tool baca dan simulasi, usulan aturan, batas pemakaian, perlindungan prompt injection, pemeriksa angka dan tanggal, kotak chat di halaman Ringkasan, dan penutupan rencana yang melanggar aturan baru. Termasuk satu migration, test dengan LLM palsu yang menuruti penyerang, serta uji Gemini asli (12 serangan dan 6 pertanyaan, 2 percobaan, ditambah skenario demo lama) di docs/uji-agen.md. Jumlah test menjadi 524, ditambah 4 test Gemini asli yang dilewati. **Mengubah logika inti** |  |
 | 2 Januari 2027 | Claude | Mengaudit semua tampilan di branch `ai/audit-ui` lewat Chrome dengan build Production dan LLM palsu, menulis `docs/audit-ui.md`, lalu memperbaiki 18 dari 23 temuan di frontend, termasuk contoh rencana di halaman awal. Backend tidak diubah. Gemini asli dipakai 3 kali jalan menurut hitungan aplikasi | |
 | 2 Januari 2027 | Claude | Menambah aturan cache untuk berkas tampilan di `Program.cs` dan pemeriksaannya di GitHub Actions, lalu menguji pergantian versi di Chrome | |
+| 2 Januari 2027 | Claude | Memperbaiki halaman awal di `StartPage.tsx` supaya selalu mulai dari atas saat dimuat ulang, lalu mengujinya di browser | |
 
 ## File yang ditulis Claude
 
