@@ -65,3 +65,33 @@ Tingkat: **Kritis** menghentikan pemilik atau menampilkan keadaan yang salah. **
 - HP sungguhan. Keyboard HP hanya ditiru dengan memendekkan layar.
 - Pembaca layar sungguhan. Yang diperiksa hanya label, urutan judul, dan fokus.
 - Pesan batas pembuatan demo dan usaha dari server. Yang diuji hanya jawaban 429 kosong.
+
+## Audit ulang, 2 Januari 2027
+
+Setelah perbaikan formulir dan interaksi halaman awal. Temuannya diperbaiki pada hari yang sama. Build Production, data fiktif, LLM palsu, Chrome.
+
+Yang baru diperiksa dibanding audit pertama: tinggi layar HP dengan bilah browser terbuka (360x640, 390x664, 412x732), lebar 320, 900, dan 2560 px, HP mendatar, fokus setelah Batal, tombol Keluar, dan usaha baru tanpa catatan.
+
+Jumlah: 1 Kritis, 5 Sedang, dan 5 Ringan. Selesai 9, sebagian 2 (nomor 26 dan 33). Nomor 34 ditemukan pengguna.
+
+| No | Layar | Lebar | Masalah | Tingkat | Bukti | Status |
+| -- | ----- | ----- | ------- | ------- | ----- | ------ |
+| 24 | Ringkasan, usaha baru tanpa catatan | Semua | Sesudah "Susun rencana", kas tertulis cukup Rp20.000.000, tetapi "Langkah berikutnya" menulis "Agen belum menemukan aksi yang membuat target tercapai". Teks itu dipakai untuk semua rencana tanpa aksi (`NextStep.tsx:38`). Halaman Rencana kosong tanpa penjelasan | Kritis | `u2-pendek/kosong-rencana`, rencana kosong dari LLM palsu. Belum dicoba dengan Gemini asli | Selesai. Teksnya sekarang mengikuti hasil kas, dan halaman Rencana menjelaskan kenapa tidak ada aksi |
+| 25 | Menu, semua halaman | Semua | "Keluar" langsung menutup sesi tanpa bertanya. Di HP letaknya tepat di sebelah "Catatan". Sesi demo tidak bisa dibuka lagi, dan usaha hanya bisa dibuka dengan kode akses | Sedang | `u2-pendek/keluar-demo` | Selesai. Ada konfirmasi yang menyebut akibatnya. Escape atau "Batal" mengembalikan fokus ke "Keluar" |
+| 26 | Rencana dan Ringkasan, tinggi HP sebenarnya | 360, 390 | Di Rencana, bilah "Jalankan rencana" yang belum aktif dan menu bawah menutup 165 dari 664 px. Tombol "Setuju" pertama 236 px di bawah bagian yang terlihat (351 px di 360x640). Di Ringkasan, "Putuskan aksi" 52 sampai 108 px di bawah layar pertama | Sedang | `u2-pendek/rencana-390x664`, `u2-pendek/ringkasan-390x664` | Sebagian. "Putuskan aksi" sekarang terlihat di layar pertama. Bilah di HP pendek baru menempel setelah semua aksi disetujui. Judul aksi pertama terlihat di 390x664 dan 412x732, tetapi tombol "Setuju" pertama masih 176 px di bawah layar di 390x664 (272 px di 360x640) |
+| 27 | Ringkasan, usaha baru tanpa catatan | Semua | Langkah pertama yang disarankan adalah "Susun rencana", padahal belum ada invoice, PO, atau kas. Ringkasan tidak menautkan ke Catatan, dan satu jatah jalan agen terpakai percuma | Sedang | `u2-layarB/nyata-kosong/ringkasan` | Selesai. Tombolnya "Isi catatan" dan membuka halaman Catatan |
+| 28 | Ringkasan dan Rencana, target mustahil | Semua | Sarannya mengganti tanggal atau batas minimum, tetapi tombol utamanya "Buka rencana" menuju halaman tanpa aksi. Teks sarannya juga berada di luar kartu dan tidak sejajar dengan isi kartu lain | Sedang | `u2-layarA/mustahil/rencana`, `u2-layarA/mustahil/ringkasan` | Selesai. Saran ada di dalam kartu dengan tombol "Ubah target". Di demo tombolnya "Buka catatan", karena targetnya tetap |
+| 29 | Halaman awal, form ditutup | Semua | Setelah "Batal", fokus keyboard hilang dan Tab berikutnya melompat ke penggeser hari, bukan kembali ke tombol yang membuka form | Ringan | Hasil skrip fokus | Selesai. Fokus kembali ke tombol yang membuka form |
+| 30 | Rencana, aksi ditolak | 360, 390 | "Susun rencana baru" tetap di akhir halaman. Penjelasan di atas hanya menyebut namanya, tidak menautkannya | Ringan | `u2-layarA/ditolak/rencana` | Selesai. Tombolnya juga ada di penjelasan di atas daftar aksi |
+| 31 | Kartu "Sudah terjadi?" | 360, 390 | "Hapus" turun ke baris sendiri dan menjorok 8 px dari tombol di atasnya | Ringan | `u2-layarB/lewat/ringkasan` | Selesai. Sejajar dengan tombol di atasnya |
+| 32 | Rencana | Semua | Arti label "Opsional" baru dijelaskan sesudah aksi terakhir | Ringan | `u2-layarA/diajukan/rencana` | Selesai. Dijelaskan sebelum aksi pertama |
+| 33 | Kalender kas harian | 320 | Tombol tanggal 38 x 44 px, di bawah batas 44 px. Di 360 px ke atas sudah cukup | Ringan | Hasil skrip ukur | Sebagian. Sekarang 42 x 44 px, memakai seluruh lebar kartu. Tujuh kolom selebar 44 px tidak muat di dalam kartu pada layar 320 px |
+| 34 | Kartu kas utama, halaman awal dan Ringkasan | Semua | Saat angka bergerak dari −Rp12.000.000, ukuran hurufnya dihitung dari hasil akhir sehingga angkanya keluar dari kartu. Kartunya juga sudah hijau dan tertulis "cukup" selama kas masih minus | Sedang | Temuan pengguna | Selesai. Ukuran, warna, judul, dan kalimatnya mengikuti angka. Diukur di setiap bingkai animasi di 320, 390, 480, 768, dan 1280 px |
+
+Temuan lama yang masih terbuka: 18, 19, 21, dan 22. Tidak ada perbaikan lama yang rusak lagi.
+
+Yang tidak bermasalah: 19 keadaan di 4 halaman dan 7 ukuran tanpa geser ke samping, teks terpotong, kontras kurang, atau tombol terlalu kecil. 17 formulir rapi di 390 dan 1280 px. Demo lengkap selesai di 390 dan 1280 px tanpa galat konsol. Klik ganda hanya mengirim satu permintaan.
+
+Sesudah perbaikan: 19 keadaan di 7 ukuran dipindai lagi tanpa temuan baru, demo lengkap selesai di 390 dan 1280 px dengan LLM palsu, dan tidak ada galat konsol. Backend tidak diubah, jadi test backend tidak diulang.
+
+Belum diperiksa: HP sungguhan, browser selain Chrome, pembaca layar, mode kontras tinggi Windows (tiruannya tidak berjalan di Chrome uji), dan Gemini asli.

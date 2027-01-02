@@ -43,6 +43,12 @@ Setiap bantuan AI dicatat di sini. Kolom peninjau diisi oleh anggota tim yang me
 | 2 Januari 2027 | Claude | Mengaudit semua tampilan di branch `ai/audit-ui` lewat Chrome dengan build Production dan LLM palsu, menulis `docs/audit-ui.md`, lalu memperbaiki 18 dari 23 temuan di frontend, termasuk contoh rencana di halaman awal. Backend tidak diubah. Gemini asli dipakai 3 kali jalan menurut hitungan aplikasi | |
 | 2 Januari 2027 | Claude | Menambah aturan cache untuk berkas tampilan di `Program.cs` dan pemeriksaannya di GitHub Actions, lalu menguji pergantian versi di Chrome | |
 | 2 Januari 2027 | Claude | Memperbaiki halaman awal di `StartPage.tsx` supaya selalu mulai dari atas saat dimuat ulang, lalu mengujinya di browser | |
+| 2 Januari 2027 | Claude | Merapikan tampilan semua formulir: susunan satu atau dua kolom, satuan di dalam kotak isian, tombol pilihan untuk zona waktu, jenis kas, dan kepastian, serta garis fokus. Aturan isian dan data yang dikirim tidak berubah. Diperiksa di Chrome pada 7 ukuran layar dengan LLM palsu, tanpa Gemini | |
+| 2 Januari 2027 | Claude | Menyalin tampilan aplikasi (7 layar dan 17 formulir, HP dan laptop) menjadi file desain FigCraft yang bisa diedit, lalu menyusun warna, gaya teks, dan komponen bersama untuk file itu, disimpan di luar repo. Kode aplikasi tidak diubah | |
+| 2 Januari 2027 | Claude | Menambah interaksi di halaman awal: cahaya yang mengikuti mouse, grafik yang bisa dibaca per hari, dan contoh tombol Tolak dan Setuju yang mengubah hasil kas. Memperbaiki hitungan jumlah di nota yang bisa tertahan. Diperiksa di Chrome dengan mouse, sentuhan, dan keyboard | |
+| 2 Januari 2027 | Claude | Mengaudit ulang tampilan di Chrome dengan data fiktif dan LLM palsu, lalu menulis 10 temuan baru di `docs/audit-ui.md`. Kode tidak diubah | |
+| 2 Januari 2027 | Claude | Memperbaiki temuan 24 sampai 33 di `docs/audit-ui.md` (dua di antaranya sebagian). Memasukkan isi dokumen "Tentang KaZ" milik tim ke halaman awal dan README: pengguna Gen Z, tagline, enam langkah, dan angka survei Atradius yang sumbernya sudah dicek. Diperiksa di Chrome dengan data fiktif dan LLM palsu | |
+| 2 Januari 2027 | Claude | Memperbaiki kartu kas utama yang angkanya keluar dari kartu dan warnanya tidak berubah saat angka bergerak (temuan 34, dilaporkan tim) | |
 
 ## File yang ditulis Claude
 

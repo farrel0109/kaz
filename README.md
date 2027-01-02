@@ -14,7 +14,7 @@ Rumusan masalah ini berasal dari tim. Data wawancara pemilik grosir: belum ada.
 
 ## Pengguna
 
-Pemilik grosir kecil yang menjual dengan tempo dan mengurus kasnya sendiri. Ada dua cara memakainya:
+Gen Z yang memiliki atau mengelola grosir kecil, menerima pesanan lewat WhatsApp, menjual dengan tempo, dan mengurus kasnya sendiri. Ada dua cara memakainya:
 
 | Cara | Isi |
 | --- | --- |
