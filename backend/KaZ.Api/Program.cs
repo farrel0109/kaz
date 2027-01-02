@@ -85,7 +85,13 @@ app.UseHttpsRedirection();
 
 // Di Docker, hasil build frontend ada di wwwroot. Saat pengembangan folder itu tidak ada dan halamannya dilayani Vite.
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    // Nama berkas di /assets berubah setiap kali isinya berubah, jadi boleh disimpan lama.
+    // Berkas lain, terutama index.html, harus ditanyakan dulu ke server supaya versi baru langsung terpakai.
+    OnPrepareResponse = file => file.Context.Response.Headers.CacheControl =
+        file.Context.Request.Path.StartsWithSegments("/assets") ? "public, max-age=31536000, immutable" : "no-cache",
+});
 
 app.UseAuthentication();
 app.UseAuthorization();

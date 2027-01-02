@@ -71,6 +71,10 @@ jobs:
           for i in $(seq 30); do curl -fs http://localhost:8080/health && break; sleep 1; done
           curl -fsS http://localhost:8080/health
           curl -fsS http://localhost:8080/ | grep -q '<div id="root">'
+          # Halaman lama tidak boleh bertahan di browser setelah versi baru dipasang.
+          curl -fsSI http://localhost:8080/ | grep -qi '^cache-control: no-cache'
+          asset=$(curl -fsS http://localhost:8080/ | grep -o '/assets/[^"]*\.js' | head -1)
+          curl -fsSI "http://localhost:8080$asset" | grep -qi '^cache-control: .*immutable'
       - name: Uji pergantian hari WIB, WITA, dan WIT di dalam container
         run: |
           docker run --rm -e TZ=America/New_York -v "$PWD/backend:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
