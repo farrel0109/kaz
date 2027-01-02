@@ -1,18 +1,28 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ActionCard } from './ActionCard'
 import { type AgentRun, type BusinessStatus, type Client, type Dashboard, messageOf, type Plan, type PlanAction, type Projection, type Records } from './api'
-import { countedActions } from './cashDays'
+import { cashEvents, countedActions, realCash } from './cashDays'
 import { CashPanel } from './CashPanel'
 import { DeleteBusiness } from './DeleteBusiness'
 import { ExecutePlan } from './ExecutePlan'
+import { FlowPanel } from './FlowPanel'
 import { rupiah, shortDate } from './format'
 import { GoalForm } from './GoalForm'
+import { NextStep } from './NextStep'
+import { type PageId, usePage } from './pages'
 import { PastForecasts } from './PastForecasts'
 import { Rail } from './Rail'
 import { RecordBook } from './RecordBook'
+import { PlanNotes, ResultPanel, ResultStrip } from './ResultPanel'
 import { RunLog } from './RunLog'
 
 const RECHECK_POLL_MS = 1000
+
+const titles: Record<Exclude<PageId, 'ringkasan'>, string> = {
+  kas: 'Kas harian',
+  rencana: 'Rencana',
+  catatan: 'Catatan usaha',
+}
 
 interface Props {
   client: Client
@@ -20,6 +30,7 @@ interface Props {
 }
 
 export function DashboardPage({ client, onLeave }: Props) {
+  const [page, openPage] = usePage()
   const [status, setStatus] = useState<BusinessStatus | null>(null)
   /** Kosong selama target sudah lewat dan belum ada target baru. */
   const [data, setData] = useState<Dashboard | null>(null)
@@ -113,13 +124,15 @@ export function DashboardPage({ client, onLeave }: Props) {
     setFailure(null)
     setRun({ id: runId, isLive: true })
     setIsRunning(true)
-    // Tombol yang memulai run bisa berada jauh dari log, terutama di layar kecil.
+    // Run bisa dimulai dari Ringkasan, atau dari kartu yang jauh di atas log di layar kecil.
+    openPage('rencana')
     logRef.current?.focus()
   }
 
   async function start() {
     setFailure(null)
     setIsRunning(true)
+    openPage('rencana')
     try {
       follow((await client.startRun()).runId)
     } catch (reason) {
@@ -134,6 +147,7 @@ export function DashboardPage({ client, onLeave }: Props) {
     await load()
     setIsRunning(false)
     // Run otomatis tidak boleh merebut fokus, karena pemilik mungkin sedang mengisi form lain.
+    // Di halaman lain hasilnya sedang tersembunyi, jadi fokus juga tidak berpindah.
     if (!finished.message && !run.isAutomatic) resultRef.current?.focus()
   }
 
@@ -189,23 +203,51 @@ export function DashboardPage({ client, onLeave }: Props) {
   const deletion = !isDemo && (
     <DeleteBusiness client={client} name={status.name} onDeleted={() => onLeave('Usaha Anda dan semua datanya sudah dihapus.')} />
   )
-  const nameLine = isDemo ? `${status.name}, data fiktif` : `${status.name}, ${shortDate(today, true)} ${status.timeZone}`
+  const owner = (
+    <div className="owner">
+      <span className="avatar" aria-hidden="true">
+        {status.name.charAt(0).toUpperCase()}
+      </span>
+      <p>{status.name}</p>
+      <p className="pill">{isDemo ? 'Data fiktif' : `${shortDate(today, true)} ${status.timeZone}`}</p>
+    </div>
+  )
+  const rail = {
+    unpaidInvoices: records.invoices.filter((r) => r.status === 'Open').length,
+    unpaidOrders: records.purchaseOrders.filter((r) => r.status === 'Open').length,
+    onLeave: () => onLeave(null),
+  }
+  const failedLoad = error && (
+    <p className="notice" role="alert">
+      {error}
+    </p>
+  )
+  const bookPage = (
+    <div className="page" hidden={page !== 'catatan'}>
+      {book}
+      {deletion}
+    </div>
+  )
 
   if (!data) {
     const last = status.lastGoal
+    // Kas harian dan Rencana baru ada lagi setelah target baru dibuat.
+    const isBook = page === 'catatan'
+    const goalTitle = last ? `${last.description}: target ${last.isAchieved ? 'tercapai' : 'tidak tercapai'}` : 'Tanggal target sudah lewat'
     return (
       <div className="app">
-        <Rail hasGoal={false} hasActions={false} onLeave={() => onLeave(null)} />
+        <Rail page={isBook ? page : 'ringkasan'} hasGoal={false} waiting={{ ringkasan: status.pastForecasts.length }} {...rail} />
         <main className="desk">
           <header className="top">
-            <div>
-              <h1 tabIndex={-1} ref={titleRef}>
-                {last ? `${last.description}: target ${last.isAchieved ? 'tercapai' : 'tidak tercapai'}` : 'Tanggal target sudah lewat'}
-              </h1>
-              <p>{nameLine}</p>
-            </div>
+            <h1 tabIndex={-1} ref={titleRef}>
+              {isBook ? titles.catatan : goalTitle}
+            </h1>
+            {owner}
+          </header>
+          {failedLoad}
+          <div className="page" hidden={isBook}>
             {last && (
-              <dl>
+              <dl className="last-goal">
                 <div>
                   <dt>Kas nyata, {shortDate(last.targetDate, true)}</dt>
                   <dd className={last.isAchieved ? undefined : 'is-short'}>{rupiah(last.finalCash)}</dd>
@@ -216,17 +258,11 @@ export function DashboardPage({ client, onLeave }: Props) {
                 </div>
               </dl>
             )}
-          </header>
-          {error && (
-            <p className="notice" role="alert">
-              {error}
-            </p>
-          )}
-          {status.isGoalWaiting && <p className="measure">Jawab dulu perkiraan di bawah. Hasil target dihitung dari kas yang benar-benar terjadi.</p>}
-          {pastForecasts}
-          {status.needsGoal && <GoalForm client={client} today={today} onSaved={saveGoal} />}
-          {book}
-          {deletion}
+            {status.isGoalWaiting && <p className="measure">Jawab dulu perkiraan di bawah. Hasil target dihitung dari kas yang benar-benar terjadi.</p>}
+            {pastForecasts}
+            {status.needsGoal && <GoalForm client={client} today={today} onSaved={saveGoal} />}
+          </div>
+          {bookPage}
         </main>
       </div>
     )
@@ -237,7 +273,6 @@ export function DashboardPage({ client, onLeave }: Props) {
   // Data yang ditambah atau dibayar pemilik bisa membuat rencana lama tidak bisa dihitung lagi, atau target mustahil menjadi mungkin.
   const isOutdated = plan !== undefined && (plan.cash === null || (plan.status === 'Infeasible' && plan.cash.status === 'Enough'))
   const paidIds = new Set([...records.invoices, ...records.purchaseOrders].filter((r) => r.status === 'Paid').map((r) => r.id))
-  const targetDate = shortDate(goal.targetDate, true)
   const isOnTrack = plan?.status === 'Executed' && plan.cash?.status === 'Enough'
   const cashBefore = plan?.cashBefore ?? data.withoutAction.atTarget
   const earlierPlans = data.plans.slice(1).filter((p) => p.status === 'Executed')
@@ -254,144 +289,183 @@ export function DashboardPage({ client, onLeave }: Props) {
     />
   )
 
+  // Dengan key, kabar hasil bisa pindah ke atas daftar aksi tanpa memulai ulang isinya.
+  const execution = plan && !isOutdated && (plan.status === 'Proposed' || plan.status === 'Executed') && (
+    <ExecutePlan key={plan.id} client={client} plan={plan} isLocked={isRunning} onChanged={load} />
+  )
+  const ledger = plan && (
+    <div key="ledger">
+      <p className="ledger-line">
+        <span>
+          Kas {shortDate(goal.targetDate)} {plan.cashBefore === null ? 'tanpa tindakan' : 'dengan aksi yang sudah dijalankan'}
+        </span>
+        <span className={cashBefore >= goal.minimumCash ? 'amount' : 'amount is-short'}>{rupiah(cashBefore)}</span>
+      </p>
+      <ul className="actions">{plan.actions.map(card)}</ul>
+      {plan.cash && (
+        <p className="ledger-line ledger-total">
+          <span>Jumlah kas {shortDate(goal.targetDate)}</span>
+          <span className={plan.cash.status === 'Enough' ? 'amount' : 'amount is-short'}>
+            {rupiah(plan.cash.atTarget)}
+          </span>
+        </p>
+      )}
+      {plan.actions.some((a) => a.isOptional) && (
+        <p className="small">Opsional: target tetap tercapai tanpa aksi itu, selama aksi lain berjalan.</p>
+      )}
+    </div>
+  )
+
   const hasActions = plan !== undefined && plan.actions.length > 0
+  const currentPlan = isOutdated ? undefined : plan
+  const waitingActions = currentPlan?.status === 'Proposed' ? currentPlan.actions.filter((a) => a.status === 'PENDING').length : 0
+  const planned = currentPlan ? projections.withPlan : null
+  const shown = planned ?? projections.withoutAction
+  const events = cashEvents(records, planned ? (countedActions(data.plans, records) ?? []) : [], today)
+  const cashPanel = (
+    <CashPanel
+      key={`${today} ${goal.targetDate}`}
+      data={data}
+      plan={currentPlan}
+      shown={shown}
+      baseline={planned && projections.withoutAction}
+      isPlanned={planned !== null}
+      events={events}
+      realCash={realCash(records)}
+    />
+  )
+  const agentPanel = (
+    <aside className="panel agent" aria-labelledby="log-title">
+      <h2 id="log-title" tabIndex={-1} ref={logRef}>
+        Langkah agen
+      </h2>
+      {!run && !isRunning && <p>Agen membaca piutang, PO, dan aturan Anda, lalu mencoba beberapa cara. Langkahnya muncul di sini.</p>}
+      {run && (
+        <RunLog
+          key={run.id}
+          client={client}
+          runId={run.id}
+          isLive={run.isLive}
+          onFinished={(finished) => void finish(finished)}
+          onLost={(message) => {
+            setIsRunning(false)
+            setFailure({ message, canRetry: true })
+          }}
+        />
+      )}
+      {failure && !isRunning && (
+        <div className="notice" role="alert">
+          <h3>Rencana belum jadi</h3>
+          <p>{failure.message}</p>
+        </div>
+      )}
+      <p className="working" role="status" hidden={!isWaiting}>
+        {isDemo ? 'Data berubah. Kas dihitung ulang sebentar lagi' : 'Kas diperiksa ulang sebentar lagi'}
+      </p>
+      {!isOnTrack && (
+        <button
+          type="button"
+          className={`button button-agent ${isRunning ? 'is-working' : plan && !failure && !isOutdated ? '' : 'is-next'}`}
+          onClick={() => void start()}
+          disabled={isRunning || failure?.canRetry === false}
+        >
+          {startLabel(isRunning, failure !== null, plan)}
+        </button>
+      )}
+    </aside>
+  )
+
   return (
     <div className="app">
-      <Rail hasGoal hasActions={hasActions} onLeave={() => onLeave(null)} />
+      <Rail page={page} hasGoal waiting={{ ringkasan: status.pastForecasts.length, rencana: waitingActions }} {...rail} />
 
       <main className="desk">
         <header className="top">
           <div>
             <h1 tabIndex={-1} ref={titleRef}>
-              {goal.description}
+              {page === 'ringkasan' ? goal.description : titles[page]}
             </h1>
-            <p>{nameLine}</p>
+            <div className="buttons">
+              <p>
+                Target {shortDate(goal.targetDate, true)}, batas minimum kas {rupiah(goal.minimumCash)}
+              </p>
+              {!isDemo && !isEditingGoal && page === 'ringkasan' && (
+                <button type="button" className="button button-plain" onClick={() => setIsEditingGoal(true)}>
+                  Ubah target
+                </button>
+              )}
+            </div>
           </div>
-          <dl>
-            <div>
-              <dt>Tanggal target</dt>
-              <dd>{targetDate}</dd>
-            </div>
-            <div>
-              <dt>Batas minimum kas</dt>
-              <dd>{rupiah(goal.minimumCash)}</dd>
-            </div>
-          </dl>
-          {!isDemo && !isEditingGoal && (
-            <button type="button" className="button" onClick={() => setIsEditingGoal(true)}>
-              Ubah target
-            </button>
-          )}
+          {owner}
         </header>
 
-        {isEditingGoal && <GoalForm client={client} today={today} goal={goal} onSaved={saveGoal} onCancel={() => setIsEditingGoal(false)} />}
-        {pastForecasts}
+        {page !== 'ringkasan' && <ResultStrip data={data} plan={currentPlan} headingRef={resultRef} />}
+        {failedLoad}
+        {data.limitWarning && !isRunning && (
+          <div className="notice" role="alert">
+            <h3>Kas perlu perhatian</h3>
+            <p>{data.limitWarning}</p>
+          </div>
+        )}
+        {isOutdated && !isRunning && (
+          <p className="notice" role="status">
+            Data berubah sejak rencana versi {plan.version} dibuat, jadi rencana itu tidak berlaku lagi.{' '}
+            {data.withoutAction.status === 'Enough'
+              ? 'Target tercapai tanpa rencana itu.'
+              : !data.isRecheckPending && !data.limitWarning && 'Susun ulang rencana.'}
+          </p>
+        )}
 
-        <CashPanel key={`${today} ${goal.targetDate}`} data={data} records={records} plan={isOutdated ? undefined : plan} {...projections} headingRef={resultRef} />
-
-        <div className={hasActions || earlierPlans.length > 0 ? 'work has-actions' : 'work'}>
-          <aside id="agen" className="panel agent" aria-labelledby="log-title">
-            <h2 id="log-title" tabIndex={-1} ref={logRef}>
-              Langkah agen
-            </h2>
-            {!run && !isRunning && <p>Agen membaca piutang, PO, dan aturan Anda, lalu mencoba beberapa cara. Langkahnya muncul di sini.</p>}
-            {run && (
-              <RunLog
-                key={run.id}
-                client={client}
-                runId={run.id}
-                isLive={run.isLive}
-                onFinished={(finished) => void finish(finished)}
-                onLost={(message) => {
-                  setIsRunning(false)
-                  setFailure({ message, canRetry: true })
-                }}
-              />
-            )}
-            {failure && !isRunning && (
-              <div className="notice" role="alert">
-                <h3>Rencana belum jadi</h3>
-                <p>{failure.message}</p>
-              </div>
-            )}
-            {error && (
-              <p className="notice" role="alert">
-                {error}
-              </p>
-            )}
-            {data.limitWarning && !isRunning && (
-              <div className="notice" role="alert">
-                <h3>Kas perlu perhatian</h3>
-                <p>{data.limitWarning}</p>
-              </div>
-            )}
-            {isOutdated && !isRunning && (
-              <p className="notice" role="status">
-                Data berubah sejak rencana versi {plan.version} dibuat, jadi rencana itu tidak berlaku lagi.{' '}
-                {data.withoutAction.status === 'Enough'
-                  ? 'Target tercapai tanpa rencana itu.'
-                  : !data.isRecheckPending && !data.limitWarning && 'Susun ulang rencana.'}
-              </p>
-            )}
-            <p className="working" role="status" hidden={!isWaiting}>
-              {isDemo ? 'Data berubah. Kas dihitung ulang sebentar lagi' : 'Kas diperiksa ulang sebentar lagi'}
-            </p>
-            {!isOnTrack && (
-              <button
-                type="button"
-                className={plan && !failure && !isOutdated ? 'button' : 'button button-main'}
-                onClick={() => void start()}
-                disabled={isRunning || failure?.canRetry === false}
-              >
-                {startLabel(isRunning, failure !== null, plan)}
-              </button>
-            )}
-          </aside>
-
-          <div className="decisions">
-            {hasActions && (
-              <section id="aksi" className="panel" aria-labelledby="actions-title">
-                <h2 id="actions-title">Aksi di rencana versi {plan.version}</h2>
-                {data.replacedNotice && !isRunning && (
-                  <p className="notice" role="status">
-                    {data.replacedNotice}
-                  </p>
-                )}
-                <p className="ledger-line">
-                  <span>
-                    Kas {shortDate(goal.targetDate)} {plan.cashBefore === null ? 'tanpa tindakan' : 'dengan aksi yang sudah dijalankan'}
-                  </span>
-                  <span className={cashBefore >= goal.minimumCash ? 'amount' : 'amount is-short'}>{rupiah(cashBefore)}</span>
-                </p>
-                <ul className="actions">{plan.actions.map(card)}</ul>
-                {plan.cash && (
-                  <p className="ledger-line ledger-total">
-                    <span>Jumlah kas {shortDate(goal.targetDate)}</span>
-                    <span className={plan.cash.status === 'Enough' ? 'amount' : 'amount is-short'}>
-                      {rupiah(plan.cash.atTarget)}
-                    </span>
-                  </p>
-                )}
-                {plan.actions.some((a) => a.isOptional) && (
-                  <p className="small">Opsional: target tetap tercapai tanpa aksi itu, selama aksi lain berjalan.</p>
-                )}
-                {!isOutdated && (plan.status === 'Proposed' || plan.status === 'Executed') && (
-                  <ExecutePlan key={plan.id} client={client} plan={plan} isLocked={isRunning} onChanged={load} />
-                )}
-              </section>
-            )}
-
-            {earlierPlans.map((earlier) => (
-              <section key={earlier.id} className="panel" aria-labelledby={`sent-${earlier.id}`}>
-                <h2 id={`sent-${earlier.id}`}>Aksi yang sudah dijalankan dari rencana versi {earlier.version}</h2>
-                <ul className="actions">{earlier.actions.map(card)}</ul>
-              </section>
-            ))}
+        {/* Halaman yang tidak dipilih hanya disembunyikan, supaya isian form dan log agen tidak hilang saat pindah. */}
+        <div className="page" hidden={page !== 'ringkasan'}>
+          {isEditingGoal && <GoalForm client={client} today={today} goal={goal} onSaved={saveGoal} onCancel={() => setIsEditingGoal(false)} />}
+          {pastForecasts}
+          <ResultPanel data={data} plan={currentPlan} shown={shown} />
+          <PlanNotes plan={currentPlan} />
+          <div className="summary">
+            <NextStep
+              plan={currentPlan}
+              paidIds={paidIds}
+              isRunning={isRunning}
+              isOnTrack={isOnTrack}
+              failure={failure}
+              onStart={() => void start()}
+            />
+            <FlowPanel events={events} today={today} targetDate={goal.targetDate} version={planned ? plan?.version : undefined} />
           </div>
         </div>
 
-        {book}
-        {deletion}
+        <div className="page" hidden={page !== 'kas'}>
+          {cashPanel}
+        </div>
+
+        <div className="page" hidden={page !== 'rencana'}>
+          <PlanNotes plan={currentPlan} />
+          <div className={hasActions || earlierPlans.length > 0 ? 'work has-actions' : 'work'}>
+            <div className="decisions">
+              {hasActions && (
+                <section className="panel" aria-labelledby="actions-title">
+                  <h2 id="actions-title">Aksi di rencana versi {plan.version}</h2>
+                  {data.replacedNotice && !isRunning && (
+                    <p className="notice" role="status">
+                      {data.replacedNotice}
+                    </p>
+                  )}
+                  {plan.status === 'Executed' ? [execution, ledger] : [ledger, execution]}
+                </section>
+              )}
+              {earlierPlans.map((earlier) => (
+                <section key={earlier.id} className="panel" aria-labelledby={`sent-${earlier.id}`}>
+                  <h2 id={`sent-${earlier.id}`}>Aksi yang sudah dijalankan dari rencana versi {earlier.version}</h2>
+                  <ul className="actions">{earlier.actions.map(card)}</ul>
+                </section>
+              ))}
+            </div>
+            {agentPanel}
+          </div>
+        </div>
+
+        {bookPage}
       </main>
     </div>
   )

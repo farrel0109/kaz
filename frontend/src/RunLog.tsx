@@ -1,12 +1,12 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { type AgentRun, ApiError, type Client, messageOf } from './api'
 import { withMinus } from './format'
+import { Icon } from './Icon'
+import { prefersReducedMotion } from './motion'
 
 const POLL_MS = 1000
 const REVEAL_MS = 500
 const MAX_FAILURES = 5
-
-const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 interface Props {
   client: Client
@@ -67,7 +67,10 @@ export function RunLog({ client, runId, isLive, onFinished, onLost }: Props) {
     <>
       <ol className="steps" role="log" aria-label="Langkah agen">
         {run?.steps.slice(0, visible).map((step) => (
-          <li key={step.stepNo}>{withMinus(step.summary)}</li>
+          <li key={step.stepNo}>
+            <Icon name="check" />
+            <span>{withMinus(step.summary)}</span>
+          </li>
         ))}
       </ol>
       {!isFinished && <p className="working">{visible === 0 ? 'Agen mulai membaca data' : 'Agen sedang bekerja'}</p>}

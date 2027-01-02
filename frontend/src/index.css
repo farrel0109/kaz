@@ -1,24 +1,34 @@
-/* Dashboard gelap menurut contoh gambar dari tim.
-   Netral untuk semua permukaan. Warna hanya untuk keadaan: biru = kas tanggal target cukup, merah = kurang atau ditolak,
-   hijau = sudah diputuskan atau lunas, kuning = perlu diperhatikan. Tombol utama putih, supaya biru tetap khusus untuk target.
-   Arsiran berarti perkiraan. Batang polos berarti kas nyata.
+/* Palet tim: Jungle Canopy, Lava Glow, Gorilla Fur, dan Mountain Moss. Warna lain hanya turunan gelap atau terangnya.
+   Warna punya arti: hijau = kas cukup, disetujui, atau selesai. Oranye = kas kurang, ditolak, atau perlu diperhatikan.
+   Artinya selalu ditulis juga dengan kata atau tanda minus, karena hijau dan oranye sulit dibedakan sebagian orang.
+   Arsiran berarti perkiraan. Bidang polos berarti kas nyata.
    Outfit disimpan bersama aplikasi, supaya hurufnya sama di Windows, Mac, dan HP tanpa memanggil server lain. */
 :root {
-  --ground: #0a0a0a;
-  --panel: #131314;
-  --raised: #1d1d1f;
-  --hover: #29292c;
-  --line: #2b2b2e;
-  --edge: #707076;
-  --text: #f5f5f5;
-  --muted: #a6a6ab;
-  --enough: #6d9ff8;
-  --short: #f4716a;
-  --done: #4cc38a;
-  --warn: #f2bd3f;
-  --on-color: #0a0a0a;
-  --hatch: repeating-linear-gradient(-45deg, #3d3d41 0 1.5px, #1d1d1f 1.5px 5px);
-  --hatch-short: repeating-linear-gradient(-45deg, #613a38 0 1.5px, #221819 1.5px 5px);
+  --jungle: #264a31;
+  --lava: #f27d16;
+  --fur: #333333;
+  --moss: #6b854a;
+  --moss-light: #7f9b5b;
+  --ground: #121312;
+  --panel: #1e1f1e;
+  --raised: var(--fur);
+  --hover: #434442;
+  --line: #3a3b39;
+  --edge: #858880;
+  --text: #ffffff;
+  --muted: #b6baaf;
+  /* Mountain Moss terlalu gelap untuk tulisan kecil di atas hitam, jadi tulisan dan garis memakai turunan terangnya. */
+  --enough: #b0ca88;
+  --short: var(--lava);
+  --done: var(--enough);
+  --warn: var(--lava);
+  --on-color: #0c0d0c;
+  --real: #d8d9d6;
+  --light: linear-gradient(90deg, var(--lava), var(--moss));
+  --hatch: repeating-linear-gradient(-45deg, rgb(176 202 136 / 0.4) 0 1.5px, transparent 1.5px 6px),
+    linear-gradient(rgb(107 133 74 / 0.5), rgb(107 133 74 / 0.12));
+  --hatch-short: repeating-linear-gradient(-45deg, rgb(242 125 22 / 0.45) 0 1.5px, transparent 1.5px 6px),
+    linear-gradient(rgb(242 125 22 / 0.1), rgb(242 125 22 / 0.3));
   --radius: 1.25rem;
   --radius-in: 0.75rem;
   color-scheme: dark;
@@ -26,7 +36,7 @@
   background: var(--ground);
   font: 1rem/1.5 'Outfit Variable', 'Segoe UI', Roboto, system-ui, sans-serif;
   accent-color: var(--enough);
-  scrollbar-color: #4a4a4f transparent;
+  scrollbar-color: #5a5c57 transparent;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -37,17 +47,21 @@
 }
 
 ::selection {
-  background: var(--enough);
+  background: var(--moss-light);
   color: var(--on-color);
 }
 
 /* Fokus keyboard tidak boleh tertutup navigasi bawah di HP. */
 html {
-  scroll-padding-bottom: 6rem;
+  scroll-padding-bottom: 12rem;
 }
 
 body {
   margin: 0;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 h1,
@@ -111,6 +125,15 @@ dt,
   color: var(--short);
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .measure {
   max-width: 68ch;
   text-wrap: pretty;
@@ -170,18 +193,52 @@ a.button {
 }
 
 .button-main {
-  border-color: var(--text);
-  background: var(--text);
+  border-color: var(--moss-light);
+  background: var(--moss-light);
   color: var(--on-color);
   font-weight: 600;
 }
 
 .button-main:hover {
-  background: #d9d9dc;
+  background: #93af6e;
 }
 
 .button-reject {
   color: var(--short);
+}
+
+/* Langkah agen berikutnya. Tepinya bercahaya selama menjadi langkah utama. */
+.button-agent {
+  max-width: 24rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3.5rem;
+  padding-inline: 0.625rem 1.25rem;
+  border-radius: 2rem;
+  text-align: left;
+}
+
+.button-agent::before {
+  content: '';
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--light);
+}
+
+.button-agent.is-next:not(:disabled) {
+  border-color: transparent;
+  background:
+    linear-gradient(var(--raised), var(--raised)) padding-box,
+    var(--light) border-box;
+  font-weight: 600;
+}
+
+.button-agent:disabled::before {
+  opacity: 0.4;
 }
 
 .button-plain {
@@ -196,7 +253,7 @@ a.button {
 .button:disabled {
   border-color: var(--line);
   background: var(--panel);
-  color: #929297;
+  color: #a0a39a;
   font-weight: 400;
   cursor: not-allowed;
 }
@@ -215,7 +272,22 @@ a.button {
 }
 
 .app {
+  position: relative;
+  isolation: isolate;
   padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+}
+
+/* Cahaya di belakang kepala halaman. */
+.app::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 16rem;
+  background:
+    radial-gradient(22rem 11rem at 8% 0, rgb(242 125 22 / 0.28), transparent),
+    radial-gradient(34rem 13rem at 82% 0, rgb(107 133 74 / 0.36), transparent);
+  pointer-events: none;
 }
 
 .rail {
@@ -229,7 +301,8 @@ a.button {
   background: var(--ground);
 }
 
-.rail .brand {
+.rail .brand,
+.rail-records {
   display: none;
 }
 
@@ -256,15 +329,17 @@ a.button {
   background: none;
   color: var(--muted);
   font: inherit;
-  font-size: 0.8125rem;
+  /* Lima tombol harus muat di HP yang sempit. */
+  font-size: clamp(0.6875rem, 3.3vw, 0.8125rem);
   line-height: 1.2;
   text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
   transition: color 150ms ease-out;
 }
 
 .leave {
-  width: 4rem;
+  width: 3.75rem;
 }
 
 .rail a:hover,
@@ -273,21 +348,38 @@ a.button {
 }
 
 .rail a[aria-current] {
-  background: var(--text);
+  background: var(--jungle);
+  color: var(--text);
+}
+
+/* Jumlah keputusan yang menunggu di halaman itu. */
+.rail a {
+  position: relative;
+}
+
+.badge {
+  position: absolute;
+  top: 0.25rem;
+  left: calc(50% + 0.5rem);
+  min-width: 1.125rem;
+  padding: 0 0.25rem;
+  border-radius: 1rem;
+  background: var(--lava);
   color: var(--on-color);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.125rem;
+  text-align: center;
 }
 
 .desk {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: 0.75rem;
   max-width: 90rem;
   margin: 0 auto;
   padding: 0 0.75rem 1.5rem;
-}
-
-.desk [id] {
-  scroll-margin-top: 1rem;
 }
 
 .top {
@@ -303,11 +395,43 @@ a.button {
   color: var(--muted);
 }
 
-.top dl,
-.compare {
+.top .buttons {
+  gap: 0 1rem;
+}
+
+.top .button-plain {
+  padding-inline: 0;
+}
+
+.owner {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 2rem;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.top .owner p {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  background: var(--raised);
+  font-weight: 600;
+}
+
+.pill {
+  padding: 0.2rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 2rem;
+  background: var(--raised);
+  font-size: 0.875rem;
 }
 
 .panel {
@@ -328,37 +452,162 @@ a.button {
   padding: 4rem 1rem;
 }
 
-/* Kas dan grafik */
-.cash-main {
+.page,
+.summary {
   display: grid;
-  align-content: start;
-  gap: 1.25rem;
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
 }
 
-.cash-head {
+.last-goal {
   display: flex;
   flex-wrap: wrap;
-  align-items: start;
-  justify-content: space-between;
-  gap: 1rem 2rem;
+  gap: 0.5rem 2rem;
 }
 
-.cash-head h2 {
-  color: var(--muted);
-  font-size: 1.0625rem;
+/* Hasil kas */
+.results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+/* Hasil utama satu bidang penuh warna: Jungle Canopy jika cukup, Lava Glow jika kurang. */
+.result-main {
+  display: grid;
+  align-content: center;
+  gap: 0.25rem;
+  padding: 1.25rem;
+  border-radius: var(--radius);
+  background: radial-gradient(24rem 14rem at 100% 0, rgb(107 133 74 / 0.55), transparent) var(--jungle);
+  font-size: 0.9375rem;
+  container-type: inline-size;
+  transition: background-color 700ms ease-out;
+}
+
+.result-main.is-below {
+  background: var(--lava);
+  color: var(--on-color);
+}
+
+.is-below :focus-visible {
+  outline-color: var(--on-color);
+}
+
+.result-main h2 {
+  justify-self: start;
+  outline-offset: 3px;
+  font-size: 0.9375rem;
+  font-weight: 400;
 }
 
 .big-number {
-  margin-top: 0.25rem;
-  font-size: clamp(2.375rem, 11vw, 3.5rem);
+  color: var(--text);
+  /* Nominal yang panjang mengecil supaya tetap satu baris di dalam kartunya. */
+  font-size: min(3rem, 100cqi / (var(--length) * 0.56));
+  font-weight: 500;
   line-height: 1.1;
   letter-spacing: -0.02em;
   white-space: nowrap;
 }
 
-.compare dd {
-  font-size: 1.125rem;
+.is-below .big-number,
+.is-below .is-short {
+  color: inherit;
+}
+
+/* Hasil yang sama dalam satu baris, untuk halaman selain Ringkasan. */
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+  padding: 0.75rem 1.25rem;
+  border-radius: var(--radius);
+  background: var(--jungle);
+  transition: background-color 700ms ease-out;
+}
+
+.strip.is-below {
+  background: var(--lava);
+  color: var(--on-color);
+}
+
+.strip h2 {
+  outline-offset: 3px;
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+
+.strip-amount {
+  font-size: 1.75rem;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+/* Pembanding dibaca sebagai satu daftar, supaya angka utama tetap sendirian. */
+.result-others {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0.25rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.result-others > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  align-items: center;
+  column-gap: 1rem;
+  padding-block: 0.5rem;
+}
+
+.result-others > div + div {
+  border-top: 1px solid var(--line);
+}
+
+.result-others dd:not(.small) {
+  grid-area: 1 / 2 / span 2;
+}
+
+.result-others dd:not(.small) {
+  font-size: 1.1875rem;
+  white-space: nowrap;
+}
+
+.warnings {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.75rem 1rem 0.75rem 3rem;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-in);
+  /* Ikon segitiga digambar di CSS, karena artinya sudah ada di nama daftar. */
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f27d16' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4l9 16H3zM12 10v4.5M12 17.3h.01'/%3E%3C/svg%3E")
+    0.9rem 0.8rem / 1.375rem no-repeat var(--ground);
+}
+
+/* Grafik dan rincian hari */
+.cash {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.chart-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1rem;
+}
+
+.chart-note {
+  color: var(--muted);
+  font-size: 0.9375rem;
 }
 
 .chart-bar {
@@ -384,23 +633,22 @@ a.button {
   margin-right: 0.25rem;
   border-radius: 3px;
   background: var(--hatch);
-  box-shadow: inset 0 0 0 1px var(--edge);
+  box-shadow: inset 0 2px var(--enough);
   vertical-align: -0.05em;
 }
 
 .key-real {
-  background: #cfcfd3;
-}
-
-.key-real,
-.key-before {
+  background: var(--real);
   box-shadow: none;
 }
 
 .key-before {
-  height: 2px;
-  border-radius: 1px;
-  background: var(--text);
+  width: 1.25rem;
+  height: 0;
+  border-top: 2px dashed var(--muted);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
   vertical-align: 0.25em;
 }
 
@@ -429,8 +677,9 @@ a.button {
 }
 
 .segments button[aria-pressed='true'] {
-  background: var(--text);
-  color: var(--on-color);
+  background: var(--jungle);
+  box-shadow: inset 0 0 0 1px var(--moss);
+  color: var(--text);
 }
 
 .chart {
@@ -440,13 +689,13 @@ a.button {
 
 .plot {
   position: relative;
-  height: clamp(11rem, 28vh, 17rem);
+  height: clamp(11rem, 28vh, 15rem);
 }
 
 .tick {
   position: absolute;
   inset-inline: 0;
-  border-top: 1px solid #222225;
+  border-top: 1px solid var(--line);
 }
 
 .tick-zero {
@@ -494,66 +743,83 @@ a.button {
   cursor: pointer;
 }
 
-.start .slot {
+.landing .slot {
   cursor: default;
 }
 
-.bar,
-.before {
+.bar {
   position: absolute;
   inset-inline: 0;
-  width: min(100% - 3px, 2.25rem);
-  margin-inline: auto;
-}
-
-.bar {
-  border-radius: clamp(2px, 30%, 0.5rem) clamp(2px, 30%, 0.5rem) 0 0;
   background: var(--hatch);
-  box-shadow: inset 0 0 0 1px #3d3d41;
-  transition:
-    bottom 500ms cubic-bezier(0.16, 1, 0.3, 1),
-    height 500ms cubic-bezier(0.16, 1, 0.3, 1);
-  overflow: hidden;
-}
-
-.bar-down {
-  border-radius: 0 0 0.375rem 0.375rem;
 }
 
 .bar-below {
   background: var(--hatch-short);
-  box-shadow: inset 0 0 0 1px #613a38;
 }
 
 .real {
   position: absolute;
   inset: auto 0 0;
-  background: #cfcfd3;
+  background: var(--real);
 }
 
-.bar-enough {
-  background: var(--enough);
-  box-shadow: none;
+.lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0 5px rgb(107 133 74 / 0.5));
+  pointer-events: none;
 }
 
-.bar-short {
-  background: var(--short);
-  box-shadow: none;
+.lines path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.line {
+  stroke-width: 2.5;
 }
 
 .before {
-  height: 2px;
-  border-radius: 1px;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.stop-enough {
+  stop-color: var(--enough);
+}
+
+.stop-short {
+  stop-color: var(--short);
+}
+
+.guide,
+.point {
+  position: absolute;
+  pointer-events: none;
+}
+
+.guide {
+  inset-block: 0;
+  border-left: 1.5px dashed var(--edge);
+}
+
+.point {
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 3px solid var(--enough);
+  border-radius: 50%;
   background: var(--text);
+  box-shadow: 0 0 12px 3px rgb(107 133 74 / 0.7);
+  translate: -50% 50%;
 }
 
-.is-active .bar {
-  box-shadow: inset 0 0 0 1.5px var(--text);
-}
-
-.is-active .bar-enough,
-.is-active .bar-short {
-  box-shadow: none;
+.point.is-below {
+  border-color: var(--short);
+  box-shadow: 0 0 12px 3px rgb(242 125 22 / 0.6);
 }
 
 .date {
@@ -573,10 +839,10 @@ a.button {
 .bubble {
   position: absolute;
   z-index: 1;
-  margin-block: 0.4rem;
+  bottom: calc(100% + 0.35rem);
   padding: 0.2rem 0.6rem;
   border-radius: 0.5rem;
-  background: #38383c;
+  background: var(--hover);
   font-size: 0.875rem;
   white-space: nowrap;
   pointer-events: none;
@@ -587,7 +853,7 @@ a.button {
 }
 
 .bubble-enough {
-  background: var(--enough);
+  background: var(--moss-light);
   color: var(--on-color);
 }
 
@@ -596,36 +862,25 @@ a.button {
   color: var(--on-color);
 }
 
-.warnings {
-  display: grid;
-  gap: 0.35rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--line);
-}
-
 /* Kalender dan rincian hari */
 .day-panel {
   display: grid;
   align-content: start;
   gap: 1rem;
   min-width: 0;
-  margin-top: 1.25rem;
-}
-
-/* Di HP, tombol hari menggantikan kalender supaya langkah agen tidak terdorong jauh ke bawah. */
-.calendar {
-  display: none;
 }
 
 .stepper {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.5rem;
   text-align: center;
 }
 
 .round {
   display: grid;
+  flex: none;
   place-items: center;
   width: 2.75rem;
   height: 2.75rem;
@@ -643,7 +898,7 @@ a.button {
 
 .round:disabled {
   background: none;
-  color: #5c5c61;
+  color: #74776f;
   cursor: not-allowed;
 }
 
@@ -673,8 +928,8 @@ a.button {
 }
 
 .outside {
-  background: repeating-linear-gradient(-45deg, #202022 0 1.5px, transparent 1.5px 6px);
-  color: #919196;
+  background: repeating-linear-gradient(-45deg, #323331 0 1.5px, transparent 1.5px 6px);
+  color: #a0a39a;
 }
 
 .cell {
@@ -697,7 +952,7 @@ a.button {
 
 .cell-enough,
 .cell-enough:hover {
-  background: var(--enough);
+  background: var(--moss-light);
   color: var(--on-color);
 }
 
@@ -751,16 +1006,15 @@ a.button {
 
 .day-events .day-certain {
   padding-top: 0.4rem;
-  border-top: 1px solid #38383c;
+  border-top: 1px solid var(--line);
   color: var(--muted);
 }
 
-/* Langkah agen */
+/* Kiri keputusan, kanan langkah agen. Di HP menjadi satu kolom. */
 .work,
 .decisions {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  align-content: start;
   gap: 0.75rem;
 }
 
@@ -768,6 +1022,80 @@ a.button {
   display: none;
 }
 
+/* Langkah berikutnya */
+.next-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  justify-items: start;
+  gap: 1rem;
+}
+
+.next-step > p {
+  max-width: 65ch;
+  color: var(--muted);
+}
+
+.next-step ul {
+  width: 100%;
+}
+
+.next-step li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 1rem;
+  padding-block: 0.6rem;
+  border-top: 1px solid var(--line);
+}
+
+.flows ul {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.flows li {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.6rem;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.flows li > span:last-of-type {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.flows li::after,
+.flows li i {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 0.375rem;
+  border-radius: 0.1875rem;
+  background: var(--hover);
+}
+
+.flows li i {
+  z-index: 1;
+  min-width: 0.375rem;
+  background: #8b8f84;
+}
+
+.flows li .is-in {
+  background: var(--moss-light);
+}
+
+.flows ul + .small {
+  margin-top: 1rem;
+}
+
+/* Langkah agen */
 .agent {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -786,22 +1114,21 @@ a.button {
   gap: 0.75rem;
   width: 100%;
   list-style: none;
-  counter-reset: step;
 }
 
 .steps li {
   display: grid;
-  grid-template-columns: 1.5rem minmax(0, 1fr);
-  color: #d2d2d6;
+  grid-template-columns: 1.375rem minmax(0, 1fr);
+  gap: 0.75rem;
   font-size: 0.9375rem;
-  counter-increment: step;
   overflow-wrap: anywhere;
   animation: write 0.35s ease-out;
 }
 
-.steps li::before {
-  content: counter(step);
-  color: var(--muted);
+.steps .icon {
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--done);
+  color: var(--done);
 }
 
 .working {
@@ -853,8 +1180,12 @@ a.button {
 .ledger-total,
 .sums .sums-total {
   margin-top: 0;
-  border-top: 1px solid var(--edge);
+  border-top: 4px double var(--edge);
   border-bottom: 0;
+}
+
+.ledger-total .amount:not(.is-short) {
+  color: var(--enough);
 }
 
 .ledger-total .amount {
@@ -902,6 +1233,12 @@ a.button {
   font-size: 0.875rem;
 }
 
+/* Garis putus-putus = belum pasti, sama seperti arsiran di grafik. */
+.tag-uncertain {
+  border: 1px dashed var(--edge);
+  background: none;
+}
+
 .tag-optional {
   background: none;
   box-shadow: inset 0 0 0 1px var(--edge);
@@ -920,6 +1257,14 @@ a.button {
 .is-rejected .action-head {
   color: var(--muted);
   text-decoration: line-through;
+}
+
+.action > .decide {
+  width: 100%;
+}
+
+.decide .button {
+  flex: 1;
 }
 
 .state {
@@ -962,11 +1307,51 @@ a.button {
   background: var(--raised);
 }
 
-.execute {
+/* Setelah dijalankan, tombol untuk menindaklanjuti berjajar dalam satu baris. */
+.follow-up {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+
+.follow-up:empty {
+  display: none;
+}
+
+.follow-up > :is(p, .slip) {
+  flex-basis: 100%;
+}
+
+.executed {
   display: grid;
-  justify-items: start;
-  gap: 0.75rem;
-  margin-top: 1.25rem;
+  gap: 0.35rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border-radius: var(--radius-in);
+  background: var(--raised);
+}
+
+/* Menempel di atas navigasi HP selama daftar aksinya masih terlihat. */
+.execute-bar {
+  position: sticky;
+  z-index: 1;
+  bottom: calc(4rem + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin-inline: -1rem;
+  padding: 0.75rem 1rem;
+  background: var(--panel);
+  box-shadow: 0 -1rem 1.25rem -0.5rem rgb(18 19 18 / 0.7);
+}
+
+.execute-bar > :is(.progress, .notice) {
+  grid-column: 1 / -1;
+}
+
+.execute-bar h3 {
+  font-size: 1rem;
 }
 
 /* Satu ruas untuk setiap aksi, terisi setelah disetujui. */
@@ -974,19 +1359,18 @@ a.button {
   display: flex;
   gap: 0.25rem;
   width: 100%;
-  max-width: 24rem;
 }
 
 .progress i {
   flex: 1;
-  height: 0.5rem;
+  height: 0.25rem;
   border-radius: 2px;
-  background: #38383c;
+  background: var(--hover);
   transition: background-color 250ms ease-out;
 }
 
 .progress .is-done {
-  background: var(--done);
+  background: var(--moss-light);
 }
 
 /* Formulir */
@@ -1066,14 +1450,34 @@ h2 + .notice {
   gap: 0.75rem;
 }
 
-.records > h2 {
-  padding: 1.25rem 0.25rem 0.25rem;
-}
-
 .record-group {
-  display: grid;
+  display: none;
   align-content: start;
   gap: 0.5rem;
+}
+
+.record-group.is-picked {
+  display: grid;
+}
+
+.records > .segments button {
+  flex: 1;
+}
+
+.segments [aria-pressed='false'] .is-open {
+  color: var(--warn);
+}
+
+.record-group > ul {
+  display: grid;
+  column-gap: 3rem;
+}
+
+/* Garis di atas setiap baris, supaya tetap rapi saat daftarnya menjadi dua kolom. */
+.record-group .action {
+  align-content: start;
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
 }
 
 .record-group > .buttons {
@@ -1095,7 +1499,7 @@ h2 + .notice {
 }
 
 /* Pernyataan nama samaran harus terbaca utuh, tidak dijepit setengah kolom. */
-.start .check {
+.hero .check {
   grid-column: 1 / -1;
 }
 
@@ -1111,46 +1515,12 @@ h2 + .measure {
   max-width: 22rem;
 }
 
-.desk > .slip,
-.start > .slip {
+.page > .slip,
+.hero > .slip {
   padding: 1.25rem 1rem;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--panel);
-}
-
-/* Halaman awal */
-.start {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2rem;
-  max-width: 76rem;
-  margin: 0 auto;
-  padding: 1.5rem 1rem 3rem;
-}
-
-.start-intro {
-  display: grid;
-  align-content: center;
-  justify-items: start;
-  gap: 1rem;
-}
-
-.start-intro h1 {
-  font-size: clamp(2rem, 8vw, 3.25rem);
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-}
-
-.start-intro p:not(.brand, .notice) {
-  max-width: 50ch;
-  color: var(--muted);
-}
-
-.start-intro .button {
-  min-height: 3.25rem;
-  padding-inline: 1.75rem;
-  font-size: 1.125rem;
 }
 
 .sums dt {
@@ -1169,11 +1539,25 @@ h2 + .measure {
 }
 
 .sums .sums-total dd {
-  font-size: 2rem;
+  font-size: clamp(1.375rem, 4vw, 2rem);
+}
+
+/* Kalender di samping rincian hari jika panelnya lebar, di atasnya jika sempit. */
+@container (min-width: 36rem) {
+  .day-panel {
+    grid-template-columns: 1fr 1fr;
+    gap: 1.25rem;
+  }
+}
+
+@container (min-width: 50rem) {
+  .record-group > ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* Keputusan pindah ke kanan jika panelnya cukup lebar. */
-@container (min-width: 34rem) {
+@container (min-width: 32rem) {
   .action:has(> .decide) {
     grid-template-columns: minmax(0, 1fr) auto;
     column-gap: 1.5rem;
@@ -1191,6 +1575,7 @@ h2 + .measure {
     grid-area: 2 / 2 / span 3;
     align-self: start;
     justify-self: end;
+    width: auto;
   }
 }
 
@@ -1199,19 +1584,33 @@ h2 + .measure {
     padding: 1.5rem;
   }
 
-  .calendar {
-    display: block;
+  .results {
+    gap: 1rem;
   }
 
-  .day-panel {
-    grid-template-columns: 1fr 1fr;
-    gap: 1.5rem;
+  .execute-bar {
+    margin-inline: -1.5rem;
+    padding-inline: 1.5rem;
+  }
+}
+
+@media (max-width: 40rem) {
+  .avatar {
+    display: none;
+  }
+
+  .top {
+    gap: 0.5rem;
   }
 }
 
 @media (min-width: 60rem) {
   html {
-    scroll-padding-bottom: 1rem;
+    scroll-padding-bottom: 7rem;
+  }
+
+  .execute-bar {
+    bottom: 0;
   }
 
   .app {
@@ -1253,58 +1652,260 @@ h2 + .measure {
     padding: 0.75rem 1.5rem 3rem;
   }
 
+  .page,
+  .summary,
   .work,
   .decisions,
+  .cash {
+    gap: 1rem;
+  }
+
+  /* Hasil dan isi di bawahnya memakai lebar kolom yang sama, jadi tepinya sejajar. */
+  .results,
+  .summary {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  }
+
+  .work.has-actions {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    align-items: start;
+  }
+
+  .cash {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+  }
+
+  /* Grafik setinggi kalender dan rincian hari di sampingnya. */
+  .chart-panel .plot {
+    height: 19rem;
+  }
+
+  /* Langkah agen tetap terlihat selama daftar aksinya digulir. */
+  .has-actions > .agent {
+    position: sticky;
+    top: 1rem;
+  }
+
   .records {
     gap: 1rem;
   }
 
-  .work.has-actions {
-    grid-template-columns: 21rem minmax(0, 1fr);
-    align-items: start;
-  }
-
-  .has-actions .agent {
-    position: sticky;
-    top: 1rem;
-    max-height: calc(100vh - 2rem);
-    overflow-y: auto;
-  }
-
-  .start {
-    grid-template-columns: 1fr 1fr;
-    align-items: center;
-    min-height: 100vh;
-    gap: 4rem;
+  .records > .segments {
+    justify-self: start;
+    min-width: 24rem;
   }
 }
 
 @media (min-width: 72rem) {
-  .cash {
+  .app {
+    grid-template-columns: 14.5rem minmax(0, 1fr);
+  }
+
+  .rail {
+    align-items: stretch;
+    justify-content: flex-start;
+    padding: 1.5rem 1rem;
+    background: var(--panel);
+  }
+
+  .rail .brand {
+    padding: 0 0.75rem 1rem;
+    font-size: 1.625rem;
+  }
+
+  .rail ul {
+    gap: 0.25rem;
+    width: auto;
+  }
+
+  .rail a,
+  .leave {
+    grid-template-columns: auto 1fr auto;
+    justify-items: start;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    font-size: 1rem;
+  }
+
+  .rail-records {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 20rem;
-    gap: 2rem;
+    gap: 0.35rem;
+    margin-top: auto;
+    padding: 1rem 0.75rem;
+    font-size: 0.875rem;
   }
 
-  .day-panel {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1rem;
-    margin-top: 0;
+  .rail-records .is-open::before {
+    content: '';
+    display: inline-block;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin-right: 0.5rem;
+    border-radius: 50%;
+    background: var(--warn);
   }
 
-  .records {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-items: start;
-  }
-
-  .records > h2 {
-    grid-column: 1 / -1;
+  .badge {
+    position: static;
+    min-width: 1.5rem;
+    line-height: 1.5rem;
   }
 }
 
+/* Gerakan. Semuanya di dalam blok ini, jadi tidak berjalan jika pengguna mematikan animasi. */
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;
+  }
+
+  :root {
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* Animasi di dalam bagian yang belum terlihat menunggu di gambar pertamanya. */
+  .reveal:not([data-seen]),
+  .reveal:not([data-seen]) *,
+  .reveal:not([data-seen]) ::before,
+  .reveal:not([data-seen]) ::after {
+    animation-play-state: paused !important;
+  }
+
+  /* Berjalan setiap kali halaman dibuka. */
+  .page > :not(.summary, .cash, .work, .records, .results),
+  .page .panel,
+  .results > * {
+    animation: enter 500ms var(--ease) backwards;
+  }
+
+  .results > * + *,
+  .summary > * + *,
+  .cash > * + *,
+  .work > * + * {
+    animation-delay: 80ms !important;
+  }
+
+  /* Hari tergambar dari kiri ke kanan. Saat rencana berubah, garisnya bergeser ke hasil baru. */
+  .bars,
+  .lines {
+    animation: draw 1.3s cubic-bezier(0.45, 0, 0.2, 1) backwards;
+  }
+
+  .lines path {
+    transition: d 700ms var(--ease);
+  }
+
+  .bar {
+    transition:
+      bottom 700ms var(--ease),
+      height 700ms var(--ease);
+  }
+
+  .guide,
+  .point {
+    animation: appear 400ms ease-out 1.1s backwards;
+    transition:
+      left 250ms var(--ease),
+      bottom 250ms var(--ease);
+  }
+
+  .bubble {
+    animation: appear 400ms ease-out 1.1s backwards;
+    transition:
+      left 250ms var(--ease),
+      translate 250ms var(--ease);
+  }
+
+  .flows li i {
+    animation: grow 900ms var(--ease) 200ms backwards;
+    transform-origin: left;
+    transition: width 700ms var(--ease);
+  }
+
+  .steps .icon path,
+  .checks .icon path {
+    stroke-dasharray: 14;
+    animation: tick 350ms ease-out 250ms backwards;
+  }
+
+  .is-working::before {
+    opacity: 1 !important;
+    animation: turn 1.4s linear infinite;
+  }
+
+  .state-yes::before {
+    animation: pop 450ms var(--ease) backwards;
+  }
+
+  /* Semua aksi sudah diputuskan, jadi langkah berikutnya menyala sekali. */
+  .execute-bar > .button-main:not(:disabled) {
+    animation: ready 1.4s ease-out;
+  }
+
+  .rail a {
+    transition:
+      color 200ms ease-out,
+      background-color 200ms ease-out;
+  }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    translate: 0 1.25rem;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes draw {
+  from {
+    clip-path: inset(-2rem 100% -2rem -1rem);
+  }
+  to {
+    clip-path: inset(-2rem -1rem -2rem -1rem);
+  }
+}
+
+@keyframes grow {
+  from {
+    scale: 0 1;
+  }
+}
+
+@keyframes tick {
+  from {
+    stroke-dashoffset: 14;
+  }
+}
+
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes pop {
+  from {
+    scale: 0;
+  }
+  60% {
+    scale: 1.6;
+  }
+}
+
+@keyframes ready {
+  from {
+    box-shadow: 0 0 0 0 var(--enough);
+  }
+  to {
+    box-shadow: 0 0 1.5rem 1rem transparent;
   }
 }
 
@@ -1319,8 +1920,10 @@ h2 + .measure {
 
 @media (forced-colors: active) {
   .bar,
-  .before,
+  .lines,
+  .point,
   .key,
+  .flows li,
   .progress .is-done {
     forced-color-adjust: none;
   }

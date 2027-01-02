@@ -1,0 +1,840 @@
+/* Halaman awal. Warna, tombol, kartu hasil, dan grafiknya memakai index.css. */
+.landing {
+  --edge-space: max(1rem, (100vw - 70rem) / 2);
+  overflow-x: clip;
+}
+
+.band h2,
+.closing h2 {
+  font-size: clamp(2rem, 4.4vw, 3rem);
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+}
+
+.landing h3 {
+  font-size: 1.375rem;
+}
+
+.lead {
+  color: var(--muted);
+  font-size: 1.125rem;
+  text-wrap: pretty;
+}
+
+/* Masuk dan daftar bagian tetap terjangkau di halaman yang panjang.
+   Hanya menu ini yang memakai kaca, karena isi halaman lewat di bawahnya. */
+.landing-nav {
+  position: sticky;
+  z-index: 3;
+  top: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0.75rem var(--edge-space) 0;
+  padding: 0.5rem 0.5rem 0.5rem 1.25rem;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: 1.25rem;
+  background: linear-gradient(135deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.03)), rgb(18 19 18 / 0.72);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 1rem 2rem -1rem rgb(0 0 0 / 0.7);
+  backdrop-filter: blur(16px) saturate(1.4);
+}
+
+.landing-nav > .button {
+  border-color: rgb(255 255 255 / 0.18);
+  background: rgb(255 255 255 / 0.06);
+}
+
+.landing-nav > .button:hover {
+  background: rgb(255 255 255 / 0.16);
+}
+
+/* Tanpa dukungan browser, atau jika pengguna mengurangi transparansi, menunya menjadi bidang biasa. */
+@supports not (backdrop-filter: blur(1px)) {
+  .landing-nav {
+    background: var(--panel);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .landing-nav {
+    background: var(--panel);
+    backdrop-filter: none;
+  }
+}
+
+.landing-nav .brand {
+  font-size: 1.625rem;
+}
+
+.landing-nav nav {
+  display: none;
+}
+
+.landing-nav nav a {
+  display: grid;
+  align-items: center;
+  min-height: 2.75rem;
+  padding-inline: 0.8rem;
+  border-radius: 2rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.landing-nav nav a:hover {
+  background: rgb(255 255 255 / 0.06);
+}
+
+.button-glow {
+  padding-inline: 1.5rem;
+  border-color: transparent;
+  background:
+    linear-gradient(var(--ground), var(--ground)) padding-box,
+    var(--light) border-box;
+  box-shadow:
+    inset 0.6rem 0 0.9rem -0.5rem var(--warn),
+    inset -0.6rem 0 0.9rem -0.5rem var(--enough);
+  font-weight: 600;
+}
+
+.button-glow:hover {
+  background:
+    linear-gradient(var(--raised), var(--raised)) padding-box,
+    var(--light) border-box;
+}
+
+.button-glow:disabled {
+  box-shadow: none;
+}
+
+/* Pembuka */
+.hero {
+  margin-top: -5rem;
+  padding: 0 var(--edge-space);
+}
+
+.hero-intro {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 1.25rem;
+  margin-inline: calc(-1 * var(--edge-space));
+  padding: 8rem var(--edge-space) 7.5rem;
+  text-align: center;
+}
+
+.hero h1 {
+  font-size: clamp(2.5rem, 6vw, 4.5rem);
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+}
+
+.hero .lead {
+  max-width: 37rem;
+  color: var(--text);
+}
+
+.hero-intro .buttons {
+  justify-content: center;
+}
+
+.hero-intro .button,
+.closing .button {
+  min-height: 3.25rem;
+}
+
+.hero-note {
+  text-wrap: balance;
+  font-size: 0.9375rem;
+}
+
+.hero .notice {
+  max-width: 44rem;
+  background: var(--panel);
+  text-align: left;
+}
+
+.hero > .slip,
+.preview {
+  position: relative;
+  z-index: 1;
+}
+
+.hero > .slip {
+  scroll-margin-top: 5.5rem;
+  max-width: 44rem;
+  margin: -1rem auto 0;
+  background: var(--panel);
+}
+
+/* Cahaya dari hari ini (oranye, kas kurang) ke tanggal target (hijau, kas cukup). */
+.horizon {
+  /* Jarak puncak lengkung dari tepi bawah. */
+  --below: 14rem;
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 -8rem;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.beams {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  background: linear-gradient(90deg, var(--lava), rgb(242 125 22 / 0.25) 45%, rgb(107 133 74 / 0.35) 55%, #86a65c);
+  filter: blur(8px);
+  mask-image: linear-gradient(transparent 10%, rgb(0 0 0 / 0.16) 45%, rgb(0 0 0 / 0.95) 82%);
+}
+
+/* Celah gelap di antara tiang, dan bagian atas yang tertutup menurut tinggi tiangnya. */
+.beams i {
+  flex: 1;
+  background: linear-gradient(90deg, rgb(18 19 18 / 0.85), transparent 30% 70%, rgb(18 19 18 / 0.85));
+  box-shadow: inset 0 calc((1 - var(--tall)) * 34rem) 4rem rgb(18 19 18 / 0.8);
+}
+
+.planet {
+  position: absolute;
+  top: calc(100% - var(--below));
+  left: 50%;
+  width: max(150vw, 44rem);
+  aspect-ratio: 2.1;
+  border: 3px solid transparent;
+  border-radius: 50%;
+  background:
+    linear-gradient(var(--ground), var(--ground)) padding-box,
+    linear-gradient(90deg, var(--warn) 18%, #fff 50%, var(--enough) 82%) border-box;
+  box-shadow:
+    -3rem -0.5rem 3rem rgb(242 125 22 / 0.5),
+    3rem -0.5rem 3rem rgb(107 133 74 / 0.55);
+  translate: -50% 0;
+}
+
+/* Cuplikan dashboard */
+.preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  max-height: 38rem;
+  margin-top: -3.5rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background:
+    radial-gradient(20rem 10rem at 5% 0, rgb(242 125 22 / 0.2), transparent),
+    radial-gradient(30rem 12rem at 90% 0, rgb(107 133 74 / 0.28), transparent),
+    var(--ground);
+  text-align: left;
+  overflow: hidden;
+  mask-image: linear-gradient(#000 60%, transparent);
+}
+
+.preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.preview-title {
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+
+.preview-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+/* Bagian isi */
+.band {
+  padding: 4rem var(--edge-space) 0;
+  scroll-margin-top: 2rem;
+}
+
+.band-head {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+
+.case {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+}
+
+.case .lead {
+  margin-top: 1rem;
+}
+
+/* Cahaya redup di sudut atas kartu. Teks tetap di atas warna yang gelap. */
+.glow {
+  --left: rgb(242 125 22 / 0.24);
+  --right: rgb(107 133 74 / 0.3);
+  min-width: 0;
+  padding: 1.25rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background:
+    radial-gradient(18rem 10rem at 0 0, var(--left), transparent),
+    radial-gradient(18rem 10rem at 100% 0, var(--right), transparent),
+    var(--panel);
+}
+
+.glow-corners {
+  background:
+    radial-gradient(20rem 14rem at 0 0, rgb(242 125 22 / 0.55), transparent),
+    radial-gradient(20rem 14rem at 100% 100%, rgb(107 133 74 / 0.6), transparent),
+    var(--panel);
+}
+
+.features {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+/* Judul di atas, contohnya di bawah, jadi semua kartu dibaca dengan cara yang sama. */
+.features > li {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.features > li:nth-child(even) {
+  --left: rgb(107 133 74 / 0.3);
+  --right: rgb(242 125 22 / 0.24);
+}
+
+.features > li > h3 + p {
+  margin-top: -0.75rem;
+}
+
+.features h3 + p,
+.three p,
+.answers p {
+  margin-top: 0.5rem;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.samples {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.sample {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  padding: 1rem;
+  border: 1px solid var(--edge);
+  border-radius: 1rem;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.sample-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+  width: 100%;
+  color: var(--text);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.sample-message {
+  border-bottom-left-radius: 0.125rem;
+  background: var(--raised);
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.sample-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  width: 100%;
+  margin-top: 0.5rem;
+}
+
+.sample-buttons span {
+  padding: 0.6rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-in);
+  text-align: center;
+}
+
+.sample-buttons span:last-child {
+  border-color: var(--moss-light);
+  background: var(--moss-light);
+  color: var(--on-color);
+  font-weight: 600;
+}
+
+/* Urutannya nyata, jadi langkahnya bernomor. */
+.three {
+  display: grid;
+  gap: 2rem 1rem;
+  list-style: none;
+  counter-reset: step;
+}
+
+.three li {
+  position: relative;
+  padding-top: 0.875rem;
+  counter-increment: step;
+}
+
+.three li::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: var(--warn);
+}
+
+.three li:nth-child(2)::after {
+  background: #fff;
+}
+
+.three li:nth-child(3)::after {
+  background: var(--enough);
+}
+
+.three li::before {
+  content: counter(step);
+  font-size: 2rem;
+  font-weight: 500;
+}
+
+.checks {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.checks li {
+  display: grid;
+  grid-template-columns: 1.375rem minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.checks .icon {
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--done);
+  color: var(--done);
+}
+
+.answers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.answers > div {
+  padding: 1.25rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.answers h3 {
+  font-size: 1.0625rem;
+}
+
+/* Penutup */
+/* Lengkung cahaya lewat di belakang bagian atas nama. */
+.closing {
+  --word: clamp(9rem, 25vw, 20rem);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  justify-items: center;
+  gap: 1.5rem;
+  margin-top: 2rem;
+  padding: 6rem var(--edge-space) 2rem;
+  text-align: center;
+  overflow: hidden;
+}
+
+.closing h2 {
+  max-width: 20ch;
+}
+
+.closing .notice {
+  max-width: 44rem;
+  background: var(--panel);
+}
+
+.closing .horizon {
+  --below: calc(var(--word) * 0.9 + 2rem);
+  inset: 0;
+}
+
+.wordmark {
+  margin-top: 1rem;
+  background: linear-gradient(90deg, var(--lava), #fff 50%, var(--moss));
+  background-clip: text;
+  color: transparent;
+  font-size: var(--word);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.landing-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 2rem;
+  margin-inline: var(--edge-space);
+  padding-block: 1.25rem 2rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+@media (max-width: 30rem) {
+  .preview {
+    padding: 0.75rem 0.5rem;
+  }
+
+  .preview-head {
+    padding-inline: 0.5rem;
+  }
+
+  /* Tiang yang terlalu rapat menyatu di layar sempit. */
+  .beams {
+    filter: blur(4px);
+  }
+
+  .beams i:nth-child(even) {
+    display: none;
+  }
+
+  .hero-intro .buttons,
+  .hero-intro .button {
+    width: 100%;
+  }
+}
+
+@media (min-width: 48rem) {
+  /* Daftar bagian tepat di tengah, sejajar dengan judul. */
+  .landing-nav {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+  }
+
+  .landing-nav > .button {
+    justify-self: end;
+  }
+
+  .landing-nav nav {
+    display: flex;
+  }
+
+  .hero h1 span {
+    display: inline-block;
+  }
+
+  .preview,
+  .glow,
+  .answers > div {
+    padding: 1.5rem;
+  }
+
+  /* Lebar kolomnya sama dengan dashboard yang sudah punya rencana. */
+  .preview .results,
+  .preview-work {
+    grid-template-columns: minmax(0, 1fr) max(20rem, 38%);
+  }
+
+  .band {
+    scroll-margin-top: 1rem;
+    padding-top: 6rem;
+  }
+
+  .band-head {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    align-items: end;
+    gap: 2rem;
+    margin-bottom: 2.5rem;
+  }
+
+  .case {
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 4rem;
+  }
+
+  .features {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  }
+
+  /* Grafik setinggi dua kartu di sampingnya. */
+  .features > li:first-child {
+    grid-row: span 2;
+  }
+
+  .features > li:first-child .chart {
+    display: flex;
+    flex: 1;
+  }
+
+  .features > li:first-child .plot {
+    flex: 1;
+    height: auto;
+    min-height: 15rem;
+  }
+
+  .features > li:last-child {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr 1.3fr;
+    align-items: center;
+    gap: 2rem;
+  }
+
+  .three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .answers {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Cahaya redup yang lewat dari hari ini ke tanggal target. Tanpa animasi, tidak ditampilkan. */
+.sweep {
+  display: none;
+}
+
+@property --angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Saat dibuka: tiang terbit hari demi hari, lalu isi, lalu cuplikan dashboard. */
+  .beams i {
+    animation: rise 1.3s var(--ease) calc(var(--i) * 55ms) backwards;
+    transform-origin: bottom;
+  }
+
+  .planet {
+    animation: dawn 1.5s var(--ease) backwards;
+  }
+
+  .sweep {
+    position: absolute;
+    display: block;
+    inset: 15% auto 0 0;
+    width: 18rem;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.13), transparent);
+    mask-image: linear-gradient(transparent, #000);
+    animation: sweep 9s ease-in-out 1.8s infinite backwards;
+  }
+
+  .hero-intro > :not(.horizon) {
+    animation: enter 900ms var(--ease) backwards;
+  }
+
+  .hero-intro > h1 {
+    animation-delay: 100ms;
+  }
+
+  .hero-intro > .lead {
+    animation-delay: 220ms;
+  }
+
+  .hero-intro > .buttons {
+    animation-delay: 340ms;
+  }
+
+  .hero-intro > .hero-note {
+    animation-delay: 460ms;
+  }
+
+  .preview {
+    animation: lift 1.2s var(--ease) 500ms backwards;
+  }
+
+  .preview .warnings {
+    animation: appear 600ms ease-out 2.2s backwards;
+  }
+
+  .button-glow {
+    background:
+      linear-gradient(var(--ground), var(--ground)) padding-box,
+      conic-gradient(from var(--angle), var(--warn), #fff, var(--enough), var(--warn)) border-box;
+    animation: orbit 3s linear 1s 2;
+  }
+
+  .button-glow:hover {
+    background:
+      linear-gradient(var(--raised), var(--raised)) padding-box,
+      conic-gradient(from var(--angle), var(--warn), #fff, var(--enough), var(--warn)) border-box;
+    animation: orbit 2s linear infinite;
+  }
+
+  .band-head > *,
+  .closing > h2,
+  .closing > .button,
+  .features > li,
+  .case > .glow,
+  .answers > div {
+    animation: enter 800ms var(--ease) backwards;
+  }
+
+  .band-head > :nth-child(2),
+  .closing > .button {
+    animation-delay: 120ms;
+  }
+
+  /* Dua kartu dalam satu baris muncul berurutan. */
+  .features > li:nth-child(even),
+  .answers > div:nth-child(even) {
+    animation-delay: 120ms;
+  }
+
+  .samples > * {
+    animation: enter 700ms var(--ease) 350ms backwards;
+  }
+
+  .samples > :nth-child(2) {
+    animation-delay: 500ms;
+  }
+
+  .sample-message {
+    transform-origin: left bottom;
+    animation-name: message;
+  }
+
+  /* Nota ditulis baris demi baris, lalu jumlahnya turun sampai kas kurang. */
+  .case .sums > div {
+    animation: write 450ms ease-out backwards;
+  }
+
+  .case .sums > div:nth-child(1) {
+    animation-delay: 150ms;
+  }
+
+  .case .sums > div:nth-child(2) {
+    animation-delay: 300ms;
+  }
+
+  .case .sums > div:nth-child(3) {
+    animation-delay: 450ms;
+  }
+
+  .case .sums > div:nth-child(4) {
+    animation-delay: 600ms;
+  }
+
+  .case .sums > div:nth-child(5) {
+    animation-delay: 750ms;
+  }
+
+  .case .sums > div:nth-child(6) {
+    animation-delay: 900ms;
+  }
+
+  .three li::after {
+    animation: grow 700ms var(--ease) backwards;
+    transform-origin: left;
+  }
+
+  .three li > *,
+  .three li::before {
+    animation: appear 600ms ease-out 200ms backwards;
+  }
+
+  .three li:nth-child(2)::after,
+  .checks li:nth-child(2) .icon path {
+    animation-delay: 450ms;
+  }
+
+  .three li:nth-child(2) > *,
+  .three li:nth-child(2)::before,
+  .checks li:nth-child(3) .icon path {
+    animation-delay: 650ms;
+  }
+
+  .three li:nth-child(3)::after,
+  .checks li:nth-child(4) .icon path {
+    animation-delay: 850ms;
+  }
+
+  .three li:nth-child(3) > *,
+  .three li:nth-child(3)::before {
+    animation-delay: 1050ms;
+  }
+
+  .wordmark {
+    animation: lift 1.4s var(--ease) 200ms backwards;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    scale: 1 0.1;
+  }
+}
+
+@keyframes dawn {
+  from {
+    opacity: 0;
+    translate: -50% 6rem;
+  }
+}
+
+@keyframes sweep {
+  from {
+    transform: translateX(-20rem);
+  }
+  70%,
+  to {
+    transform: translateX(100vw);
+  }
+}
+
+@keyframes lift {
+  from {
+    opacity: 0;
+    translate: 0 5rem;
+  }
+}
+
+@keyframes orbit {
+  to {
+    --angle: 360deg;
+  }
+}
+
+@keyframes message {
+  from {
+    opacity: 0;
+    scale: 0.85;
+  }
+}
+
+@media (forced-colors: active) {
+  .horizon,
+  .wordmark {
+    display: none;
+  }
+}

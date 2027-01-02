@@ -26,6 +26,8 @@ export function countedActions(plans: Plan[], records: Records): PlanAction[] | 
 export const realCash = ({ cashEntries }: Pick<Records, 'cashEntries'>) =>
   cashEntries.filter((e) => !e.isForecast).reduce((sum, e) => sum + (e.direction === 'In' ? e.amount : -e.amount), 0)
 
+const REAL_CASH_LABEL = 'Kas nyata sampai hari ini'
+
 /** Penjelasan perubahan kas per tanggal. Saldonya sendiri selalu dari server. */
 export function cashEvents({ invoices, purchaseOrders, cashEntries }: Records, actions: PlanAction[], today: string) {
   const events = new Map<string, CashEvent[]>()
@@ -34,7 +36,7 @@ export function cashEvents({ invoices, purchaseOrders, cashEntries }: Records, a
     events.set(day, [...(events.get(day) ?? []), { label, amount }])
   }
 
-  add(today, 'Kas nyata sampai hari ini', realCash({ cashEntries }))
+  add(today, REAL_CASH_LABEL, realCash({ cashEntries }))
   for (const entry of cashEntries) {
     if (!entry.isForecast) continue
     // Sama seperti mesin kas: kas keluar yang lewat tetap dihitung hari ini, kas masuk yang lewat menunggu jawaban pemilik.
@@ -59,6 +61,20 @@ export function cashEvents({ invoices, purchaseOrders, cashEntries }: Records, a
     if (action && invoice.status === 'Open') add(action.date, `Tagihan ${invoice.customerName}`, invoice.remainingAmount)
   }
   return events
+}
+
+/** Arus kas sampai tanggal target per nama, dari yang terbesar. Uang masuk dan keluar dengan nama sama tidak saling mengurangi. */
+export function cashFlows(events: Map<string, CashEvent[]>, targetDate: string): CashEvent[] {
+  const flows = new Map<string, CashEvent>()
+  for (const [date, own] of events) {
+    if (date > targetDate) continue
+    for (const { label, amount } of own) {
+      if (label === REAL_CASH_LABEL || amount === 0) continue
+      const key = `${label} ${Math.sign(amount)}`
+      flows.set(key, { label, amount: amount + (flows.get(key)?.amount ?? 0) })
+    }
+  }
+  return [...flows.values()].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))
 }
 
 export interface CalendarCell {

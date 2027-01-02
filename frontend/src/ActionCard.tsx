@@ -95,7 +95,9 @@ export function ActionCard({ client, action, today, isPaid, isLocked, onChanged,
       </div>
 
       <ul className="facts">
-        <li className="tag">{isPaid ? 'Sudah dibayar' : actionState(action)}</li>
+        <li className={!isPaid && !action.supplierAnswer && action.certainty === 'Uncertain' ? 'tag tag-uncertain' : 'tag'}>
+          {isPaid ? 'Sudah dibayar' : actionState(action)}
+        </li>
         {action.isOptional && !isPaid && <li className="tag tag-optional">Opsional</li>}
         <li>{isPaid ? 'Sudah tercatat di kas nyata' : actionDate(action)}</li>
         {action.supplierAnswer === 'Agreed' && !isPaid && <li>Sudah masuk jadwal PO</li>}
@@ -112,42 +114,42 @@ export function ActionCard({ client, action, today, isPaid, isLocked, onChanged,
       )}
 
       {isExecuted && <p className="state state-yes decide">Sudah dijalankan</p>}
-      {isExecuted && !isPaid && !action.supplierAnswer && action.message && (
-        <div className="buttons">
-          <a
-            className="button"
-            href={whatsAppLink(action.message)}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`Buka di WhatsApp, ${actionTitle(action)} (tab baru)`}
-          >
-            Buka di WhatsApp
-          </a>
+      {isExecuted && !isPaid && (
+        <div className="follow-up">
+          {!action.supplierAnswer && action.message && (
+            <a
+              className="button"
+              href={whatsAppLink(action.message)}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Buka di WhatsApp, ${actionTitle(action)} (tab baru)`}
+            >
+              Buka di WhatsApp
+            </a>
+          )}
+          {action.type === 'COLLECT_INVOICE' && (
+            <CustomerReply
+              client={client}
+              action={action}
+              today={today}
+              isLocked={isLocked}
+              onChanged={onChanged}
+              onRunStarted={onRunStarted}
+            />
+          )}
+          {!action.supplierAnswer && action.type !== 'COLLECT_INVOICE' && (
+            <SupplierAnswer
+              client={client}
+              request={{ actionId: action.id, type: action.type, date: action.date }}
+              supplierName={action.targetName}
+              today={today}
+              onChanged={onChanged}
+            />
+          )}
         </div>
       )}
 
       {isRejected && <p className="state state-no decide">Ditolak</p>}
-      {isExecuted && !isPaid && action.type === 'COLLECT_INVOICE' && (
-        <CustomerReply
-          client={client}
-          action={action}
-          today={today}
-          isLocked={isLocked}
-          onChanged={onChanged}
-          onRunStarted={onRunStarted}
-        />
-      )}
-
-      {isExecuted && !isPaid && !action.supplierAnswer && action.type !== 'COLLECT_INVOICE' && (
-        <SupplierAnswer
-          client={client}
-          request={{ actionId: action.id, type: action.type, date: action.date }}
-          supplierName={action.targetName}
-          today={today}
-          onChanged={onChanged}
-        />
-      )}
-
       {!isRejected && !isExecuted && (isApproved || !isAsking) && (
         <div className="buttons decide">
           {isApproved && (

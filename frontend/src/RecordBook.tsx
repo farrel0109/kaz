@@ -10,7 +10,7 @@ interface Props {
   records: Records
   today: string
   isDemo: boolean
-  /** Aksi yang kartunya sudah tampil di atas, jadi jawaban supplier tidak ditanyakan dua kali. */
+  /** Aksi yang kartunya sudah tampil di halaman Rencana, jadi jawaban supplier tidak ditanyakan dua kali. */
   shownActionIds: Set<string>
   onChanged: () => Promise<unknown>
 }
@@ -21,12 +21,22 @@ export function RecordBook({ client, records, today, isDemo, shownActionIds, onC
   const todayText = `${shortDate(today, true)}, ${isDemo ? 'hari ini menurut data Anda' : 'hari ini'}`
   const shared = { client, todayText, onChanged }
   const form = (close: () => void, onSaved: (message: string) => Promise<void>) => ({ client, today, onSaved, onCancel: close })
+  const [tab, setTab] = useState(0)
+  const hasOpenRequest = purchaseOrders.some((po) => po.supplierRequest && !shownActionIds.has(po.supplierRequest.actionId))
   return (
-    <section id="catatan" className="records" aria-labelledby="records-title">
-      <h2 id="records-title">Catatan usaha</h2>
+    <section className="records" aria-label="Daftar catatan">
+      <div className="segments" role="group" aria-label="Pilih catatan">
+        {['Invoice', 'PO', 'Kas'].map((label, i) => (
+          <button key={label} type="button" aria-pressed={tab === i} onClick={() => setTab(i)}>
+            {label}
+            {i === 1 && hasOpenRequest && <span className="is-open">, perlu dijawab</span>}
+          </button>
+        ))}
+      </div>
 
       <Group
         title="Invoice pelanggan"
+        isPicked={tab === 0}
         note="Belum dihitung di kas sampai ditagih lewat rencana atau dibayar."
         addLabel="Tambah invoice"
         empty={invoices.length === 0 && 'Belum ada invoice.'}
@@ -40,6 +50,7 @@ export function RecordBook({ client, records, today, isDemo, shownActionIds, onC
 
       <Group
         title="PO ke supplier"
+        isPicked={tab === 1}
         note="Dihitung sebagai kas keluar pada tanggal bayarnya."
         addLabel="Tambah PO"
         empty={purchaseOrders.length === 0 && 'Belum ada PO.'}
@@ -53,6 +64,7 @@ export function RecordBook({ client, records, today, isDemo, shownActionIds, onC
 
       <Group
         title="Kas masuk dan keluar"
+        isPicked={tab === 2}
         note="Di luar invoice dan PO yang belum dibayar."
         addLabel="Tambah perkiraan kas"
         empty={cashEntries.length === 0 && 'Belum ada kas masuk atau keluar.'}
@@ -69,6 +81,7 @@ export function RecordBook({ client, records, today, isDemo, shownActionIds, onC
 
 interface GroupProps {
   title: string
+  isPicked: boolean
   note: string
   addLabel: string
   /** Kalimat pengganti daftar yang masih kosong. */
@@ -78,7 +91,7 @@ interface GroupProps {
   children: ReactNode
 }
 
-function Group({ title, note, addLabel, empty, onChanged, form, children }: GroupProps) {
+function Group({ title, isPicked, note, addLabel, empty, onChanged, form, children }: GroupProps) {
   const id = useId()
   const [isAdding, setIsAdding] = useState(false)
   const [saved, setSaved] = useState<string | null>(null)
@@ -90,8 +103,8 @@ function Group({ title, note, addLabel, empty, onChanged, form, children }: Grou
   }
 
   return (
-    <section className="panel record-group" aria-labelledby={id}>
-      <h3 id={id}>{title}</h3>
+    <section className={isPicked ? 'panel record-group is-picked' : 'panel record-group'} aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
       <p className="small">{note}</p>
       {empty ? <p>{empty}</p> : <ul>{children}</ul>}
       {saved && (
@@ -133,7 +146,7 @@ function InvoiceRow({ invoice, client, todayText, onChanged }: RowProps & { invo
   return (
     <li className="action">
       <div className="action-head">
-        <h4>{invoice.customerName}</h4>
+        <h3>{invoice.customerName}</h3>
         <p className="amount">{rupiah(isPaid ? invoice.amount : invoice.remainingAmount)}</p>
       </div>
       <ul className="facts">
@@ -173,7 +186,7 @@ function PurchaseOrderRow({
   return (
     <li className="action">
       <div className="action-head">
-        <h4>{po.supplierName}</h4>
+        <h3>{po.supplierName}</h3>
         <p className="amount">{rupiah(isPaid ? po.amount : po.remainingAmount)}</p>
       </div>
       <ul className="facts">
@@ -215,7 +228,7 @@ function CashRow({ entry }: { entry: CashEntry }) {
   return (
     <li className="action">
       <div className="action-head">
-        <h4>{entry.category}</h4>
+        <h3>{entry.category}</h3>
         <p className="amount">{signedRupiah(entry.direction === 'In' ? entry.amount : -entry.amount)}</p>
       </div>
       <ul className="facts">

@@ -13,17 +13,24 @@ export default function App() {
   const [isOpening, setIsOpening] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
 
+  // Halaman awal dan dashboard sama-sama panjang, jadi halaman baru dibuka dari atas.
+  const scrollToTop = () => window.scrollTo({ top: 0, behavior: 'instant' })
+
   function open(newToken: string) {
     sessionStorage.setItem(TOKEN_KEY, newToken)
     setToken(newToken)
     setNewCode(null)
     setNotice(null)
+    scrollToTop()
   }
 
   function leave(message: string | null) {
     sessionStorage.removeItem(TOKEN_KEY)
+    // Sesi berikutnya selalu mulai dari Ringkasan, bukan halaman terakhir sesi ini.
+    window.history.replaceState(null, '', window.location.pathname)
     setToken(null)
     setNotice(message)
+    scrollToTop()
   }
 
   const client = useMemo(

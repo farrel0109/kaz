@@ -1,60 +1,52 @@
-import { useEffect, useState } from 'react'
 import { Icon, type IconName } from './Icon'
+import type { PageId } from './pages'
 
-const sections: { id: string; label: string; icon: IconName }[] = [
-  { id: 'kas', label: 'Kas', icon: 'cash' },
-  { id: 'agen', label: 'Agen', icon: 'agent' },
-  { id: 'aksi', label: 'Aksi', icon: 'actions' },
+const pages: { id: PageId; label: string; icon: IconName }[] = [
+  { id: 'ringkasan', label: 'Ringkasan', icon: 'home' },
+  { id: 'kas', label: 'Kas harian', icon: 'cash' },
+  { id: 'rencana', label: 'Rencana', icon: 'actions' },
   { id: 'catatan', label: 'Catatan', icon: 'records' },
 ]
 
 interface Props {
-  /** Tanpa target yang berjalan, hanya ada bagian Catatan. */
+  page: PageId
+  /** Tanpa target yang berjalan, belum ada kas harian dan rencana. */
   hasGoal: boolean
-  hasActions: boolean
+  /** Jumlah hal yang menunggu keputusan pemilik di tiap halaman. */
+  waiting: Partial<Record<PageId, number>>
+  unpaidInvoices: number
+  unpaidOrders: number
   onLeave: () => void
 }
 
-/** Pindah antarbagian di halaman yang sama. Bagian Aksi baru ada setelah agen menyusun rencana. */
-export function Rail({ hasGoal, hasActions, onLeave }: Props) {
-  const [current, setCurrent] = useState(hasGoal ? 'kas' : 'catatan')
-
-  useEffect(() => {
-    const visible = new Set<string>()
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const { target, isIntersecting } of entries) {
-          if (isIntersecting) visible.add(target.id)
-          else visible.delete(target.id)
-        }
-        // Di layar lebar Agen dan Aksi bersebelahan, jadi pilihan yang masih terlihat dipertahankan.
-        const last = [...visible].at(-1)
-        setCurrent((id) => (last === undefined || visible.has(id) ? id : last))
-      },
-      { rootMargin: '-35% 0px -60% 0px' },
-    )
-    for (const { id } of sections) {
-      const element = document.getElementById(id)
-      if (element) observer.observe(element)
-    }
-    return () => observer.disconnect()
-  }, [hasGoal, hasActions])
-
+/** Pindah antarhalaman dashboard. */
+export function Rail({ page, hasGoal, waiting, unpaidInvoices, unpaidOrders, onLeave }: Props) {
   return (
-    <nav className="rail" aria-label="Bagian halaman">
+    <nav className="rail" aria-label="Halaman">
       <p className="brand">KaZ</p>
       <ul>
-        {sections
-          .filter(({ id }) => id === 'catatan' || (hasGoal && (id !== 'aksi' || hasActions)))
+        {pages
+          .filter(({ id }) => hasGoal || id === 'ringkasan' || id === 'catatan')
           .map(({ id, label, icon }) => (
             <li key={id}>
-              <a href={`#${id}`} aria-current={current === id ? 'location' : undefined} onClick={() => setCurrent(id)}>
+              <a href={`#${id}`} aria-current={page === id ? 'page' : undefined}>
                 <Icon name={icon} />
-                {label}
+                <span>{label}</span>
+                {waiting[id] ? (
+                  <span className="badge">
+                    {waiting[id]}
+                    <span className="sr-only"> menunggu keputusan</span>
+                  </span>
+                ) : null}
               </a>
             </li>
           ))}
       </ul>
+      <div className="rail-records">
+        <p className="small">Catatan usaha</p>
+        <p className={unpaidInvoices > 0 ? 'is-open' : undefined}>{unpaidInvoices} tagihan belum dibayar</p>
+        <p className={unpaidOrders > 0 ? 'is-open' : undefined}>{unpaidOrders} PO belum dibayar</p>
+      </div>
       <button type="button" className="leave" onClick={onLeave}>
         <Icon name="leave" />
         Keluar
