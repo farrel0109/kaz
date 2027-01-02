@@ -191,7 +191,7 @@ export interface AgentRun {
   status: RunStatus
   message: string | null
   canRetry: boolean
-  steps: { stepNo: number; summary: string }[]
+  steps: { stepNo: number; summary: string; toolName: string }[]
 }
 
 export interface RuleProposal {

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { atTarget, collected, openingCash, sums, targetDate, today, withoutAction } from './demoCase'
+import { atTarget, collectDate, collected, openingCash, postponedDate, sums, targetDate, today, withoutAction } from './demoCase'
 import { DemoChart } from './DemoPreview'
 import { CountedCash } from './CountedCash'
 import { rupiah, shortDate, signedRupiah } from './format'
@@ -60,7 +60,7 @@ export function LandingSections() {
             <div className="sample">
               <SampleHead title="Tagih Toko X" value={signedRupiah(collected)} />
               <p className="tag tag-uncertain">Belum pasti</p>
-              <p>Tagihan terbesar yang belum dibayar. Diperkirakan dibayar 20 Jan.</p>
+              <p>Tagihan terbesar yang belum dibayar. Diperkirakan dibayar {shortDate(collectDate)}.</p>
             </div>
           </Feature>
           <Feature title="Menjaga stok" text="PO barang terlaris tidak ditunda sembarangan, supaya toko tidak kehabisan stok.">
@@ -69,14 +69,14 @@ export function LandingSections() {
               <p>Barang terlaris, sisa stok 5 hari.</p>
             </div>
             <div className="sample">
-              <SampleHead title="PO Supplier B" value="Ditunda ke 1 Feb" />
+              <SampleHead title="PO Supplier B" value={`Ditunda ke ${shortDate(postponedDate)}`} />
               <p>Sisa stok 45 hari.</p>
             </div>
           </Feature>
           <Feature title="Menyiapkan pesan" text="Draf pesannya sudah jadi. Anda membukanya di WhatsApp dan mengirimnya sendiri.">
             <p className="sample sample-message">
               Halo Toko X, kami mengingatkan tagihan {rupiah(collected)} dengan jatuh tempo 5 Jan 2027. Apakah pembayarannya bisa kami
-              terima paling lambat 20 Jan 2027? Terima kasih.
+              terima paling lambat {shortDate(collectDate, true)}? Terima kasih.
             </p>
           </Feature>
         </ul>

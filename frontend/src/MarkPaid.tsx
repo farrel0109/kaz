@@ -79,9 +79,9 @@ export function MarkPaid({ isPaid, name, question, partialQuestion, effect, rema
       )}
       {step === 'full' && (
         <div className="slip" role="group" aria-labelledby={`${id}-question`}>
-          <h5 id={`${id}-question`} tabIndex={-1} ref={focusOnMount}>
+          <h4 id={`${id}-question`} tabIndex={-1} ref={focusOnMount}>
             {question}
-          </h5>
+          </h4>
           <p>{effect}</p>
           <div className="buttons">
             <button type="button" className="button button-main" disabled={isSending} onClick={() => pay(remaining)}>
@@ -96,9 +96,9 @@ export function MarkPaid({ isPaid, name, question, partialQuestion, effect, rema
       )}
       {step === 'partial' && (
         <form className="slip" onSubmit={payPart} aria-labelledby={`${id}-question`}>
-          <h5 id={`${id}-question`} tabIndex={-1} ref={focusOnMount}>
+          <h4 id={`${id}-question`} tabIndex={-1} ref={focusOnMount}>
             {partialQuestion}
-          </h5>
+          </h4>
           <p>{effect} Sisanya tetap dihitung.</p>
           <div className="fields">
             <Amount label="Yang dibayar (Rp)" hint={`Sisa sekarang ${rupiah(remaining)}.`} />

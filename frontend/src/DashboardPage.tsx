@@ -143,7 +143,8 @@ export function DashboardPage({ client, onLeave }: Props) {
   }
 
   async function finish(finished: AgentRun) {
-    if (finished.message) setFailure({ message: finished.message, canRetry: finished.canRetry })
+    // Kegagalan lama, misalnya jatah kemarin, belum tentu terulang. Setelah halaman dimuat ulang, agen boleh dicoba lagi.
+    if (finished.message) setFailure({ message: finished.message, canRetry: finished.canRetry || !run?.isLive })
     if (!run?.isLive) return
     await load()
     setIsRunning(false)
@@ -179,7 +180,10 @@ export function DashboardPage({ client, onLeave }: Props) {
             </button>
           </>
         ) : (
-          <p role="status">Membuka catatan kas…</p>
+          <>
+            <h1 className="sr-only">KaZ</h1>
+            <p role="status">Membuka catatan kas…</p>
+          </>
         )}
       </main>
     )
@@ -304,7 +308,7 @@ export function DashboardPage({ client, onLeave }: Props) {
         <span className={cashBefore >= goal.minimumCash ? 'amount' : 'amount is-short'}>{rupiah(cashBefore)}</span>
       </p>
       <ul className="actions">{plan.actions.map(card)}</ul>
-      {plan.cash && (
+      {plan.cash && !isOutdated && (
         <p className="ledger-line ledger-total">
           <span>Jumlah kas {shortDate(goal.targetDate)}</span>
           <span className={plan.cash.status === 'Enough' ? 'amount' : 'amount is-short'}>
@@ -312,7 +316,7 @@ export function DashboardPage({ client, onLeave }: Props) {
           </span>
         </p>
       )}
-      {plan.actions.some((a) => a.isOptional) && (
+      {!isOutdated && plan.actions.some((a) => a.isOptional) && (
         <p className="small">Opsional: target tetap tercapai tanpa aksi itu, selama aksi lain berjalan.</p>
       )}
     </div>
@@ -359,6 +363,7 @@ export function DashboardPage({ client, onLeave }: Props) {
         <div className="notice" role="alert">
           <h3>Rencana belum jadi</h3>
           <p>{failure.message}</p>
+          {!failure.canRetry && <p>Mencoba lagi sekarang akan gagal dengan sebab yang sama. Muat ulang halaman ini nanti, lalu coba lagi.</p>}
         </div>
       )}
       <p className="working" role="status" hidden={!isWaiting}>
@@ -401,11 +406,12 @@ export function DashboardPage({ client, onLeave }: Props) {
           {owner}
         </header>
 
-        {page !== 'ringkasan' && <ResultStrip data={data} plan={currentPlan} headingRef={resultRef} />}
+        {/* Di Kas harian, angkanya harus sama dengan grafik, yang tidak digambar untuk kas terbaik dari target mustahil. */}
+        {page !== 'ringkasan' && <ResultStrip data={data} plan={page === 'kas' && !planned ? undefined : currentPlan} headingRef={resultRef} />}
         {failedLoad}
         {data.limitWarning && !isRunning && (
           <div className="notice" role="alert">
-            <h3>Kas perlu perhatian</h3>
+            <h2>Kas perlu perhatian</h2>
             <p>{data.limitWarning}</p>
           </div>
         )}
@@ -423,9 +429,8 @@ export function DashboardPage({ client, onLeave }: Props) {
         {/* Halaman yang tidak dipilih hanya disembunyikan, supaya isian form dan log agen tidak hilang saat pindah. */}
         <div className="page" hidden={page !== 'ringkasan'}>
           {isEditingGoal && <GoalForm client={client} today={today} goal={goal} onSaved={saveGoal} onCancel={() => setIsEditingGoal(false)} />}
-          {pastForecasts}
           <ResultPanel data={data} plan={currentPlan} shown={shown} />
-          <PlanNotes plan={currentPlan} />
+          {pastForecasts}
           <div className="summary">
             <NextStep
               plan={currentPlan}
@@ -435,6 +440,7 @@ export function DashboardPage({ client, onLeave }: Props) {
               failure={failure}
               onStart={() => void start()}
             />
+            <PlanNotes plan={currentPlan} />
             <FlowPanel events={events} today={today} targetDate={goal.targetDate} version={planned ? plan?.version : undefined} />
           </div>
           <AskBox
@@ -463,6 +469,12 @@ export function DashboardPage({ client, onLeave }: Props) {
                   {data.replacedNotice && !isRunning && (
                     <p className="notice" role="status">
                       {data.replacedNotice}
+                    </p>
+                  )}
+                  {plan.status === 'Rejected' && !isRunning && (
+                    <p className="notice" role="status">
+                      Ada aksi yang Anda tolak, jadi rencana ini tidak bisa dijalankan dan aksi lainnya tidak perlu disetujui. Agen bisa
+                      mencari jalan lain lewat "Susun rencana baru" di Langkah agen.
                     </p>
                   )}
                   {plan.status === 'Executed' ? [execution, ledger] : [ledger, execution]}

@@ -3,7 +3,7 @@ import { parseRupiah, plainNumber } from './format'
 
 interface SlipProps {
   title: string
-  heading?: 'h2' | 'h4'
+  heading?: 'h2' | 'h3' | 'h4'
   save: string
   sending?: string
   isDangerous?: boolean

@@ -1,5 +1,5 @@
 import { CashChart } from './CashChart'
-import { atTarget, collected, openingCash, postponed, targetDate, today, withoutAction, withPlan } from './demoCase'
+import { actions, afterPostponed, atTarget, openingCash, targetDate, today, withoutAction, withPlan } from './demoCase'
 import { rupiah, shortDate, signedRupiah } from './format'
 import { ResultCards, Warnings } from './ResultPanel'
 
@@ -29,6 +29,7 @@ export function DemoPreview() {
         ]}
       />
       <Warnings>
+        <li>Tanpa cadangan, kas sempat tersisa {rupiah(afterPostponed)}.</li>
         <li>
           Hasil ini bergantung pada kas yang belum pasti. Kas pasti pada {shortDate(targetDate, true)} hanya {rupiah(certain)}.
         </li>
@@ -40,14 +41,12 @@ export function DemoPreview() {
             <span>Tanpa tindakan</span>
             <span className="amount is-short">{rupiah(before)}</span>
           </p>
-          <p className="ledger-line">
-            <span>Tagih Toko X</span>
-            <span className="amount">{signedRupiah(collected)}</span>
-          </p>
-          <p className="ledger-line">
-            <span>Tunda PO Supplier B</span>
-            <span className="amount">{signedRupiah(postponed)}</span>
-          </p>
+          {actions.map(({ label, amount }) => (
+            <p key={label} className="ledger-line">
+              <span>{label}</span>
+              <span className="amount">{signedRupiah(amount)}</span>
+            </p>
+          ))}
           <p className="ledger-line ledger-total">
             <span>Jumlah kas {target}</span>
             <span className="amount">{rupiah(after)}</span>

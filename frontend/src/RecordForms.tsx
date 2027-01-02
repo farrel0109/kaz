@@ -32,7 +32,7 @@ export function InvoiceForm({ client, onSaved, onCancel, invoices }: FormProps &
   }
 
   return (
-    <Slip title="Invoice baru" save="Simpan invoice" {...{ isSending, error, onCancel }} onSubmit={save}>
+    <Slip title="Invoice baru" heading="h3" save="Simpan invoice" {...{ isSending, error, onCancel }} onSubmit={save}>
       <Party label="Pelanggan" newLabel="Pelanggan baru" parties={customers} value={customerId} onChange={setCustomerId} />
       {customerId === NEW && (
         <>
@@ -74,7 +74,7 @@ export function PurchaseOrderForm({ client, onSaved, onCancel, purchaseOrders, i
   }
 
   return (
-    <Slip title="PO baru" save="Simpan PO" {...{ isSending, error, onCancel }} onSubmit={save}>
+    <Slip title="PO baru" heading="h3" save="Simpan PO" {...{ isSending, error, onCancel }} onSubmit={save}>
       <Party label="Supplier" newLabel="Supplier baru" parties={suppliers} value={supplierId} onChange={setSupplierId} />
       {supplierId === NEW && (
         <>
@@ -111,7 +111,7 @@ export function CashForm({ client, today, onSaved, onCancel }: FormProps) {
   }
 
   return (
-    <Slip title="Perkiraan kas baru" save="Simpan perkiraan" {...{ isSending, error, onCancel }} onSubmit={save}>
+    <Slip title="Perkiraan kas baru" heading="h3" save="Simpan perkiraan" {...{ isSending, error, onCancel }} onSubmit={save}>
       <Field label="Jenis">
         {(id) => (
           <select id={id} value={direction} onChange={(e) => setDirection(e.target.value as CashEntry['direction'])} autoFocus>

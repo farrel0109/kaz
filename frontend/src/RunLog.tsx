@@ -7,6 +7,8 @@ import { prefersReducedMotion } from './motion'
 const POLL_MS = 1000
 const REVEAL_MS = 500
 const MAX_FAILURES = 5
+/** Langkah yang dicatat server saat LLM tidak menjawab, atau saat agen berhenti tanpa rencana. */
+const FAILED_STEPS = ['llm_error', 'berhenti']
 
 interface Props {
   client: Client
@@ -66,12 +68,15 @@ export function RunLog({ client, runId, isLive, onFinished, onLost }: Props) {
   return (
     <>
       <ol className="steps" role="log" aria-label="Langkah agen">
-        {run?.steps.slice(0, visible).map((step) => (
-          <li key={step.stepNo}>
-            <Icon name="check" />
-            <span>{withMinus(step.summary)}</span>
-          </li>
-        ))}
+        {run?.steps.slice(0, visible).map(({ stepNo, summary, toolName }) => {
+          const hasFailed = FAILED_STEPS.includes(toolName)
+          return (
+            <li key={stepNo} className={hasFailed ? 'has-failed' : undefined}>
+              <Icon name={hasFailed ? 'alert' : 'check'} />
+              <span>{withMinus(summary)}</span>
+            </li>
+          )
+        })}
       </ol>
       {!isFinished && <p className="working">{visible === 0 ? 'Agen mulai membaca data' : 'Agen sedang bekerja'}</p>}
     </>

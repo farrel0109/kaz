@@ -8,6 +8,7 @@ const paths = {
   left: 'M14 7l-5 5 5 5',
   right: 'M10 7l5 5-5 5',
   check: 'M8 12.5l2.7 2.7L16 9.5',
+  alert: 'M12 7v6M12 16.5h.01',
 }
 
 export type IconName = keyof typeof paths

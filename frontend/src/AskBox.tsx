@@ -155,7 +155,7 @@ export function AskBox({ client, records, today, isDemo, isRunning, onChanged, o
       {answer?.rule && (
         <Slip
           title={`Usulan aturan: ${ruleText(answer.rule.ruleType, answer.rule.partyName)} sampai ${shortDate(answer.rule.validUntil, true)}`}
-          heading="h4"
+          heading="h3"
           save="Simpan aturan"
           isSending={rule.isSending}
           error={rule.error}

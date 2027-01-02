@@ -21,13 +21,15 @@ const flows: Flow[] = [
   { label: 'Gaji', day: 25, amount: -18_000_000 },
 ]
 
-/** Rencana contoh: Toko X ditagih, dan PO Supplier B mundur ke setelah tanggal target. */
+/** Rencana pertama yang biasa muncul di demo. PO Supplier B mundur ke sehari setelah tanggal target. */
+export const collectDate = '2027-01-13'
+export const postponedDate = '2027-01-26'
 export const collected = 7_000_000
-export const postponed = 6_000_000
-const plannedFlows: Flow[] = [
-  ...flows,
-  { label: 'Tagihan Toko X', day: 20, amount: collected, isUncertain: true },
-  { label: 'PO Supplier B ditunda', day: 22, amount: postponed, isUncertain: true },
+const postponed = 6_000_000
+export const actions: Flow[] = [
+  { label: 'Tagih Toko X', day: 13, amount: collected, isUncertain: true },
+  { label: 'Tagih Toko Y', day: 13, amount: 5_000_000, isUncertain: true },
+  { label: 'Tunda PO Supplier B', day: 22, amount: postponed, isUncertain: true },
 ]
 
 const sum = (own: Flow[]) => own.reduce((total, { amount }) => total + amount, 0)
@@ -42,8 +44,10 @@ function dailyCash(own: Flow[]): DailyCash[] {
 }
 
 export const withoutAction = dailyCash(flows)
-export const withPlan = dailyCash(plannedFlows)
+export const withPlan = dailyCash([...flows, ...actions])
 export const atTarget = (days: DailyCash[]) => days[days.length - 1]
+/** Kas sesudah PO Supplier B akhirnya dibayar. */
+export const afterPostponed = atTarget(withPlan).cash - postponed
 
 export const sums = [...new Set(flows.map((f) => f.label))].map((label) => ({
   label,

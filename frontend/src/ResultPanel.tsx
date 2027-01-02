@@ -56,7 +56,7 @@ export function ResultPanel({ data, plan, shown }: Props) {
   const { goal, today } = data
   const cash: CashSummary = plan?.cash ?? data.withoutAction
   const onTarget = `Pada ${shortDate(goal.targetDate, true)}`
-  const others = [{ label: `Kas hari ini, ${shortDate(today)}`, amount: data.currentCash, note: 'Kas nyata', isShort: false }]
+  const others = [{ label: `Kas hari ini, ${shortDate(today)}`, amount: data.currentCash, note: 'Kas nyata', isShort: data.currentCash < 0 }]
   if (plan?.cash)
     others.push({ label: 'Tanpa tindakan', amount: data.withoutAction.atTarget, note: onTarget, isShort: data.withoutAction.status !== 'Enough' })
   // Jika perkiraan rencana gagal dimuat, angka pastinya bukan milik rencana ini.

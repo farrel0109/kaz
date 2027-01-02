@@ -27,7 +27,7 @@ export function NextStep({ plan, paidIds, isRunning, isOnTrack, failure, onStart
 
   function nextStep(): { text: string; link?: string } {
     if (isRunning) return { text: 'Agen sedang menyusun rencana.', link: 'Lihat langkah agen' }
-    if (failure) return { text: failure.message, link: 'Buka rencana' }
+    if (failure && plan?.status !== 'Proposed') return { text: failure.message, link: 'Buka rencana' }
     if (!plan) return { text: 'Agen membaca piutang, PO, dan aturan Anda, lalu mengusulkan aksi. Anda yang memutuskan setiap aksinya.' }
     if (plan.status === 'Rejected') return { text: 'Ada aksi yang Anda tolak. Agen perlu menyusun rencana baru.', link: 'Buka rencana' }
     if (plan.status === 'Executed')
@@ -44,6 +44,16 @@ export function NextStep({ plan, paidIds, isRunning, isOnTrack, failure, onStart
     <section className="panel next-step" aria-labelledby="next-title">
       <h2 id="next-title">Langkah berikutnya</h2>
       <p>{step.text}</p>
+      {/* Tombolnya di atas daftar, supaya terlihat tanpa menggulir walaupun aksinya banyak. */}
+      {step.link ? (
+        <a className="button button-main" href="#rencana">
+          {step.link}
+        </a>
+      ) : (
+        <button type="button" className="button button-agent is-next" onClick={onStart}>
+          Susun rencana
+        </button>
+      )}
       {!isRunning && actions.length > 0 && (
         <ul>
           {actions.map((action) => {
@@ -57,15 +67,6 @@ export function NextStep({ plan, paidIds, isRunning, isOnTrack, failure, onStart
             )
           })}
         </ul>
-      )}
-      {step.link ? (
-        <a className="button button-main" href="#rencana">
-          {step.link}
-        </a>
-      ) : (
-        <button type="button" className="button button-agent is-next" onClick={onStart}>
-          Susun rencana
-        </button>
       )}
     </section>
   )
